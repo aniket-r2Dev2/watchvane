@@ -26,13 +26,16 @@ try:
             for scheme in ("light", "dark"):
                 context = browser.new_context(color_scheme=scheme, viewport={"width": 1440, "height": 900})
                 page = context.new_page()
-                errors, outside, intentional_external = [], [], []
+                errors, outside, intentional_external, discovery_requests = [], [], [], []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
                 def intercept(route):
                     url = route.request.url
                     if url.startswith(origin + "/"):
                         route.continue_()
+                    elif url == "https://api.tvmaze.com/search/shows?q=Example":
+                        discovery_requests.append(url)
+                        route.fulfill(json=[{"show": {"id": 12, "name": "Example Show", "language": "English", "genres": ["Drama"], "premiered": "2020-01-01"}}], headers={"Access-Control-Allow-Origin": "*"})
                     elif url == "https://example.org/movie":
                         intentional_external.append(url)
                         route.abort()
@@ -268,6 +271,30 @@ try:
                 expect(page.locator(".platform-card")).to_have_count(0)
                 page.get_by_role("link", name="Home", exact=True).click()
                 expect(page.locator(".platform-card")).to_have_count(9)
+
+                # Discovery remains opt-in, uses a mocked CORS endpoint, and saves locally.
+                assert not discovery_requests
+                page.get_by_role("link", name="Discover", exact=True).click()
+                expect(page.get_by_role("heading", name="Find your next show.")).to_be_visible()
+                assert not discovery_requests
+                for width in (320, 375, 768, 1024, 1440):
+                    page.set_viewport_size({"width": width, "height": 900})
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.get_by_label("Show name").fill("Example")
+                assert not discovery_requests
+                page.get_by_role("button", name="Search shows").click()
+                expect(page.locator(".show-card h3")).to_have_text("Example Show")
+                expect(page.locator(".show-card a")).to_have_attribute("href", "https://www.tvmaze.com/shows/12")
+                page.get_by_label("Genre", exact=True).select_option("Drama")
+                expect(page.locator(".show-card")).to_have_count(1)
+                page.get_by_role("button", name="Save to library").click()
+                expect(page.get_by_role("button", name="Saved to library")).to_be_disabled()
+                page.get_by_role("link", name="My library", exact=True).click()
+                expect(page.locator("#stat-watchlist")).to_have_text("1")
+                expect(page.locator(".library-card h3")).to_have_text("Example Show")
+                page.reload()
+                expect(page.locator(".library-card h3")).to_have_text("Example Show")
+                assert len(discovery_requests) == 1
 
                 assert not errors, errors
                 assert not outside, outside
