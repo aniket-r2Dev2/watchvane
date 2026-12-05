@@ -8,11 +8,12 @@ const KINDS = new Set(["movie", "show", "bookmark"]);
 const ACTIONS = new Set(["markedWatched", "markedUnwatched", "openedLink"]);
 
 const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const validMilliseconds = (value) => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 8.64e15;
 const validDate = (value) => typeof value === "number" && Number.isFinite(value) &&
-  Number.isFinite(REFERENCE_EPOCH_MS + value * 1000);
+  validMilliseconds(REFERENCE_EPOCH_MS + value * 1000);
 
 export function toNativeDate(milliseconds) {
-  if (typeof milliseconds !== "number" || !Number.isFinite(milliseconds)) throw new Error("Invalid date");
+  if (!validMilliseconds(milliseconds)) throw new Error("Invalid date");
   return (milliseconds - REFERENCE_EPOCH_MS) / 1000;
 }
 export function fromNativeDate(seconds) {

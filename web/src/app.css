@@ -105,3 +105,13 @@ dialog::backdrop { background: rgb(0 0 0 / 48%); }
   .library-tabs button { flex: 1 1 calc(50% - 6px); }
   .library-card-actions button { flex-basis: 100%; }
 }
+
+.settings-stack { display: grid; gap: 16px; max-width: 800px; margin-top: 26px; }
+.settings-card { padding: clamp(16px, 4vw, 24px); min-width: 0; background: var(--wv-surface); border: 1px solid var(--wv-border); border-radius: var(--wv-radius); }
+.settings-card h2 { margin-bottom: 10px; }
+.settings-card .fine-print { margin-top: 8px; }
+.settings-card button { min-height: 44px; }
+.settings-card button:disabled { cursor: not-allowed; opacity: .55; }
+#settings-status, #settings-error { margin-top: 16px; }
+#reset-error { margin: 0; }
+.dialog-actions .danger-button { color: var(--wv-error); }

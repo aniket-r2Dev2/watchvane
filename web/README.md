@@ -24,13 +24,17 @@ Import validates the entire file before writing. It is additive: existing IDs wi
 
 This increment does not yet export native custom platforms or native preferences, and does not sync across devices. Those are separate roadmap items. The web library does not infer playback from opening a provider link.
 
+## Settings and privacy controls
+
+Settings provides advisory browser-origin quota and persistence information when supported, an export of the current favorites/library/activity from one consistent read transaction, and an explicit typed-confirmation reset. The reset clears all three current personal-data stores atomically, with rollback on failure. Close other Watchvane tabs before resetting, as they may retain stale state or write again. Exported files, other origins, provider websites and the native app are unaffected. No storage persistence permission is requested automatically. Custom platforms and native preferences are not yet included.
+
 ## Privacy and security
 
 No library data or favorites are sent to Watchvane servers. No account, analytics, tracking, remote fonts or discovery API is used by this web application. Opening a saved link leaves Watchvane and is recorded locally as a request to open, not evidence of playback. Provider sites apply their own privacy policies. Browser storage can be cleared or evicted, so export backups regularly.
 
 ## Validation
 
-The hosted Web CI checks syntax, unit tests, shared catalogue validation, compressed build size, and Chromium/Firefox/WebKit at five widths and both color schemes. Browser checks cover navigation, filtering, favorites persistence, IndexedDB upgrade, library CRUD, watched transitions, activity, export/import, invalid backup rejection, storage failure and unexpected network requests.
+The hosted Web CI checks syntax, unit tests, shared catalogue validation, compressed build size, and Chromium/Firefox/WebKit at five widths and both color schemes. Browser checks cover navigation, filtering, favorites persistence, IndexedDB upgrade, library CRUD, watched transitions, activity, export/import, invalid backup rejection, storage failure, settings export, cancel/confirmation, injected reset rollback, persisted reset across reload and unexpected network requests.
 
 Functional browser tests retain strict CSP and unfiltered console/page error checks. Screenshot capture uses a separate page because the WebKit automation tool inserts a temporary stylesheet; the known screenshot-only diagnostic is isolated there, with no CSP bypass or policy relaxation.
 

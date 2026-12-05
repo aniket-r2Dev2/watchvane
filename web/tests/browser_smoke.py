@@ -203,6 +203,71 @@ try:
                 expect(page.locator("#stat-watched")).to_have_text("1")
                 expect(page.locator(".library-card").filter(has_text="Example Movie")).to_be_visible()
 
+                # Settings exports a fresh, consistent snapshot, not stale UI state.
+                page.get_by_role("link", name="Settings", exact=True).click()
+                expect(page.get_by_role("heading", name="Settings.")).to_be_visible()
+                for width in (320, 375, 768, 1024, 1440):
+                    page.set_viewport_size({"width": width, "height": 900})
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (engine, scheme, width)
+                    expect(page.get_by_role("button", name="Clear all personal data")).to_be_visible()
+                with page.expect_download() as settings_download:
+                    page.get_by_role("button", name="Export personal data").click()
+                exported = json.loads(Path(settings_download.value.path()).read_text())
+                assert len(exported["items"]) == 2
+                assert exported["events"] == []
+                assert len(exported["webExtension"]["favoritePlatformIDs"]) == 1
+
+                # Cancel is non-destructive. Incorrect confirmation cannot submit.
+                page.get_by_role("button", name="Clear all personal data").click()
+                reset = page.get_by_role("dialog", name="Clear all personal data?")
+                expect(reset).to_be_visible()
+                expect(page.get_by_role("button", name="Delete personal data")).to_be_disabled()
+                page.get_by_label("Confirmation", exact=True).fill("delete")
+                expect(page.get_by_role("button", name="Delete personal data")).to_be_disabled()
+                page.get_by_role("button", name="Cancel").click()
+                expect(reset).to_be_hidden()
+                page.get_by_role("link", name="My library", exact=True).click()
+                expect(page.locator("#stat-watched")).to_have_text("1")
+                expect(page.locator("#stat-bookmarks")).to_have_text("1")
+
+                # A synchronous failure in the second clear must roll back the first clear.
+                page.get_by_role("link", name="Settings", exact=True).click()
+                page.evaluate("""() => {
+                  const original = IDBObjectStore.prototype.clear;
+                  IDBObjectStore.prototype.clear = function () {
+                    if (this.name === 'libraryItems') throw new Error('Injected clear failure');
+                    return original.call(this);
+                  };
+                  window.restoreClearForTest = () => { IDBObjectStore.prototype.clear = original; };
+                }""")
+                page.get_by_role("button", name="Clear all personal data").click()
+                page.get_by_label("Confirmation", exact=True).fill("DELETE")
+                page.get_by_role("button", name="Delete personal data").click()
+                expect(page.locator("#reset-error")).to_contain_text("No partial deletion")
+                page.evaluate("window.restoreClearForTest()")
+                page.get_by_role("button", name="Cancel").click()
+                page.reload()
+                page.get_by_role("link", name="Favorites", exact=True).click()
+                expect(page.locator(".platform-card h3")).to_have_text("Netflix")
+                page.get_by_role("link", name="My library", exact=True).click()
+                expect(page.locator("#stat-watched")).to_have_text("1")
+                expect(page.locator("#stat-bookmarks")).to_have_text("1")
+
+                # Confirm deletion, reload, and verify that the bundled directory remains intact.
+                page.get_by_role("link", name="Settings", exact=True).click()
+                page.get_by_role("button", name="Clear all personal data").click()
+                page.get_by_label("Confirmation", exact=True).fill("DELETE")
+                page.get_by_role("button", name="Delete personal data").click()
+                expect(page.locator("#settings-status")).to_contain_text("have been deleted")
+                page.reload()
+                page.get_by_role("link", name="My library", exact=True).click()
+                for stat in ("watchlist", "watched", "bookmarks", "activity"):
+                    expect(page.locator("#stat-" + stat)).to_have_text("0")
+                page.get_by_role("link", name="Favorites", exact=True).click()
+                expect(page.locator(".platform-card")).to_have_count(0)
+                page.get_by_role("link", name="Home", exact=True).click()
+                expect(page.locator(".platform-card")).to_have_count(9)
+
                 assert not errors, errors
                 assert not outside, outside
                 assert intentional_external == ["https://example.org/movie"], intentional_external
@@ -267,6 +332,10 @@ try:
             expect(page.locator("#library-status")).to_be_visible()
             expect(page.get_by_role("button", name="Add title")).to_be_disabled()
             expect(page.get_by_role("button", name="Export JSON")).to_be_disabled()
+            page.get_by_role("link", name="Settings", exact=True).click()
+            expect(page.locator("#storage-details")).to_contain_text("unavailable")
+            expect(page.get_by_role("button", name="Export personal data")).to_be_disabled()
+            expect(page.get_by_role("button", name="Clear all personal data")).to_be_disabled()
             context.close()
             browser.close()
 finally:
