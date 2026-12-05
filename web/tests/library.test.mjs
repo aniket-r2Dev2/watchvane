@@ -120,3 +120,14 @@ test("Swift reference date conversion is stable", () => {
   assert.equal(fromNativeDate(0), epoch);
   assert.equal(fromNativeDate(1), epoch + 1000);
 });
+
+test("rejects finite dates outside the JavaScript Date range before import or export", () => {
+  assert.throws(() => fromNativeDate(1e20), /Invalid date/);
+  assert.throws(() => toNativeDate(-1e20), /Invalid date/);
+  const invalid = JSON.parse(nativeFixture);
+  invalid.items[0].createdAt = 1e20;
+  assert.throws(() => parseLibraryBackup(JSON.stringify(invalid)), /invalid/i);
+  const activity = JSON.parse(nativeFixture);
+  activity.events[0].date = -1e20;
+  assert.throws(() => parseLibraryBackup(JSON.stringify(activity)), /invalid/i);
+});

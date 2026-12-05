@@ -22,6 +22,7 @@
         <a href="#home" data-route="home">Home</a>
         <a href="#library" data-route="library">My library</a>
         <a href="#favorites" data-route="favorites">Favorites</a>
+        <a href="#settings" data-route="settings">Settings</a>
         <a href="#privacy" data-route="privacy">Privacy</a>
       </nav>
     </div>
@@ -83,11 +84,36 @@
       <p class="fine-print">Your library stays in this browser. Export a backup before clearing browser data or moving devices. Opening a saved link does not verify playback.</p>
     </section>
 
+    <section id="settings" aria-labelledby="settings-title" hidden>
+      <p class="eyebrow">YOUR DEVICE</p>
+      <h1 id="settings-title">Settings.</h1>
+      <p class="library-subtitle">Manage your private data and storage.</p>
+      <p id="settings-status" class="notice status-notice" role="status" hidden></p>
+      <p id="settings-error" class="notice" role="alert" hidden></p>
+      <div class="settings-stack">
+        <article class="settings-card">
+          <h2>Local storage</h2>
+          <p id="storage-details" role="status">Checking local storage availability.</p>
+          <p class="fine-print">The estimate is for this website origin, not just your library. Private browsing and browser cleanup may remove data. Keep a separate backup.</p>
+        </article>
+        <article class="settings-card">
+          <h2>Backup and restore</h2>
+          <p>Export your favorites, titles and activity as a private JSON file. Restore existing backups from My library.</p>
+          <div class="library-actions"><button id="settings-export" type="button" disabled>Export personal data</button><a class="open-link" href="#library">Manage library and restore</a></div>
+        </article>
+        <article class="settings-card">
+          <h2>Clear personal data</h2>
+          <p>Permanently delete all favorites, saved titles and activity from this browser. Export first, and close other Watchvane tabs before resetting. The provider directory and native app are not affected.</p>
+          <button id="reset-data" class="danger-button" type="button" disabled>Clear all personal data</button>
+        </article>
+      </div>
+    </section>
+
     <section id="privacy" aria-labelledby="privacy-title" hidden>
       <p class="eyebrow">LOCAL FIRST</p>
       <h1 id="privacy-title">Your data, your device.</h1>
       <p>Watchvane does not require an account, collect analytics or upload your favorites, library or activity. These are stored in IndexedDB in this browser and may be removed by your browser or when you clear site data.</p>
-      <p>Use Export JSON to keep a private backup, and Import backup to restore it on another device. Backups contain your saved titles, links and activity. Keep exported files somewhere private.</p>
+      <p>Use Export JSON to keep a private backup, and Import backup to restore it on another device. Settings also lets you export or clear all current web personal data. Backups contain your saved titles, links and activity. Keep exported files somewhere private.</p>
       <p>Opening a streaming website leaves Watchvane. The provider may collect data under its own privacy policy. The hosting provider processes ordinary website requests. No external discovery APIs are used in this web release.</p>
       <p>Watchvane does not provide streaming content, bypass DRM or verify subscription eligibility. Cross-device sync is not included.</p>
       <a href="#home">Return to platforms</a>
@@ -95,6 +121,20 @@
     <noscript>Watchvane requires JavaScript for searching and saving your library.</noscript>
   </main>
   <footer>Watchvane <span aria-hidden="true">·</span> A free, local-first entertainment companion.</footer>
+
+  <dialog id="reset-dialog" aria-labelledby="reset-title" aria-describedby="reset-warning">
+    <form id="reset-form" class="dialog-content">
+      <p class="eyebrow">PRIVACY CONTROL</p>
+      <h2 id="reset-title">Clear all personal data?</h2>
+      <p id="reset-warning">This permanently deletes your local favorites, library and activity. Your exported backups are not deleted. Type DELETE to confirm.</p>
+      <label>Confirmation<input id="reset-confirmation" autocomplete="off" spellcheck="false" required maxlength="6"></label>
+      <p id="reset-error" class="notice" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button id="cancel-reset" type="button" class="quiet-button">Cancel</button>
+        <button id="confirm-reset" type="submit" class="danger-button" disabled>Delete personal data</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="entry-dialog" aria-labelledby="entry-dialog-title">
     <form id="entry-form" class="dialog-content" novalidate>

@@ -1,19 +1,20 @@
 import { displayText, filterPlatforms, validateCatalogue } from "./catalogue.mjs";
 import { createLibraryBackup, parseLibraryBackup, previewLibraryImport } from "./library.mjs";
 import {
-  addLibraryItem, clearLibraryHistory, deleteLibraryItem, importLibraryBackup,
-  openWatchvaneDB, readFavorites, readLibrary, recordLinkRequest, setFavorite,
+  addLibraryItem, clearLibraryHistory, clearPersonalData, deleteLibraryItem, importLibraryBackup,
+  openWatchvaneDB, readFavorites, readLibrary, readPersonalData, recordLinkRequest, setFavorite,
   toggleWatched, updateLibraryItem
 } from "./storage.mjs";
 
 const $ = (id) => document.getElementById(id);
 const els = Object.fromEntries([
-  "directory", "library", "privacy", "page-title", "page-description", "search", "category", "region",
+  "directory", "library", "settings", "privacy", "page-title", "page-description", "search", "category", "region",
   "storage-status", "catalogue-error", "results-title", "count", "platforms", "empty",
   "library-status", "library-error", "library-search", "library-items", "library-history",
   "library-toolbar", "library-empty", "stat-watchlist", "stat-watched", "stat-bookmarks", "stat-activity",
   "entry-dialog", "entry-form", "entry-title", "entry-kind", "entry-link", "entry-error",
-  "entry-dialog-title", "backup-file", "import-dialog", "import-summary", "import-error", "confirm-import"
+  "entry-dialog-title", "backup-file", "import-dialog", "import-summary", "import-error", "confirm-import",
+  "settings-status", "settings-error", "storage-details", "reset-dialog", "reset-confirmation", "reset-error", "confirm-reset"
 ].map((id) => [id, $(id)]));
 
 let platforms = [];
@@ -272,11 +273,11 @@ async function saveEntry(event) {
     editingID = null;
   } catch (error) { notice("entry-error", error.message); }
 }
-async function exportBackup() {
+async function exportBackup(statusRoute = "library") {
   if (!db) return;
   try {
-    const data = await readLibrary(db);
-    const text = createLibraryBackup(data.items, data.events, favorites);
+    const data = await readPersonalData(db);
+    const text = createLibraryBackup(data.items, data.events, data.favorites);
     const blob = new Blob([text], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -287,9 +288,9 @@ async function exportBackup() {
     anchor.click();
     anchor.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    notice("library-status", "Backup exported. Keep the file somewhere private.");
-    notice("library-error", "");
-  } catch (error) { notice("library-error", error.message); }
+    notice(statusRoute + "-status", "Backup exported. Keep the file somewhere private.");
+    notice(statusRoute + "-error", "");
+  } catch (error) { notice(statusRoute + "-error", error.message); }
 }
 async function previewBackup(file) {
   if (!db || !file) return;
@@ -299,8 +300,8 @@ async function previewBackup(file) {
   try {
     if (file.size > 8 * 1024 * 1024) throw new Error("This backup exceeds the supported 8 MiB size.");
     const backup = parseLibraryBackup(await file.text());
-    const current = await readLibrary(db);
-    const preview = previewLibraryImport(backup, current.items, current.events, favorites);
+    const current = await readPersonalData(db);
+    const preview = previewLibraryImport(backup, current.items, current.events, current.favorites);
     pendingBackup = backup;
     els["import-summary"].textContent =
       preview.newItems.length + " new entries, " + preview.newEvents.length + " activity entries and " +
@@ -338,9 +339,78 @@ async function clearHistory() {
   } catch (error) { notice("library-error", error.message); }
 }
 
+function renderSettings() {
+  $("settings-export").disabled = !db || saving;
+  $("reset-data").disabled = !db || saving;
+}
+async function describeStorage() {
+  if (!db) {
+    els["storage-details"].textContent = "Local storage unavailable. Reload or check browser storage permissions.";
+    return;
+  }
+  els["storage-details"].textContent = "Local storage available. Browser data can be cleared or evicted.";
+  try {
+    const persisted = await navigator.storage?.persisted?.();
+    const estimate = await navigator.storage?.estimate?.();
+    const parts = [persisted === true ? "Persistent storage granted by this browser."
+      : persisted === false ? "Browser storage is not guaranteed to persist." : "Persistence status unavailable."];
+    if (Number.isFinite(estimate?.usage) && Number.isFinite(estimate?.quota) && estimate.quota > 0) {
+      const mb = (bytes) => (bytes / (1024 * 1024)).toLocaleString(undefined, { maximumFractionDigits: 2 });
+      parts.push("Approximate site storage: " + mb(estimate.usage) + " MiB used of " + mb(estimate.quota) + " MiB quota.");
+    }
+    els["storage-details"].textContent = parts.join(" ");
+  } catch {
+    // Storage estimates are advisory and unsupported in some browser contexts.
+  }
+}
+function openResetDialog() {
+  if (!db || saving) return;
+  els["reset-confirmation"].value = "";
+  els["confirm-reset"].disabled = true;
+  notice("reset-error", "");
+  els["reset-dialog"].showModal();
+  $("cancel-reset").focus();
+}
+async function resetPersonalData(event) {
+  event.preventDefault();
+  if (!db || saving || els["reset-confirmation"].value !== "DELETE") return;
+  saving = true;
+  els["confirm-reset"].disabled = true;
+  $("cancel-reset").disabled = true;
+  renderSettings();
+  let committed = false;
+  try {
+    await clearPersonalData(db);
+    committed = true;
+    favorites = new Set();
+    libraryItems = [];
+    libraryEvents = [];
+    pendingBackup = null;
+    editingID = null;
+    libraryTab = "watchlist";
+    for (const id of ["search", "category", "region", "library-search", "backup-file"]) els[id].value = "";
+    for (const id of ["library-status", "library-error", "storage-status", "settings-error"]) notice(id, "");
+    els["reset-dialog"].close();
+    notice("settings-status", "Your local favorites, library and activity have been deleted.");
+    await describeStorage();
+  } catch {
+    notice("reset-error", committed
+      ? "Data was cleared, but the display could not update. Reload Watchvane."
+      : "Could not clear local data. No partial deletion was committed. Reload and try again.");
+  } finally {
+    saving = false;
+    $("cancel-reset").disabled = false;
+    els["confirm-reset"].disabled = els["reset-confirmation"].value !== "DELETE";
+    renderDirectory();
+    renderLibrary();
+    renderSettings();
+    if (committed) $("reset-data").focus();
+  }
+}
+
 function navigate() {
   const hash = location.hash.slice(1);
-  route = ["library", "favorites", "privacy"].includes(hash) ? hash : "home";
+  route = ["library", "favorites", "privacy", "settings"].includes(hash) ? hash : "home";
   for (const link of document.querySelectorAll("[data-route]")) {
     if (link.dataset.route === route) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -348,6 +418,7 @@ function navigate() {
   els.directory.hidden = !["home", "favorites"].includes(route);
   els.library.hidden = route !== "library";
   els.privacy.hidden = route !== "privacy";
+  els.settings.hidden = route !== "settings";
   if (route === "favorites") {
     els["page-title"].textContent = "Your favorites.";
     els["page-description"].textContent = "Your saved streaming platforms on this device.";
@@ -357,11 +428,13 @@ function navigate() {
     els["page-description"].textContent = "Explore official streaming platforms and keep your favorites close.";
     els["results-title"].textContent = "Platforms";
   }
-  document.title = route === "privacy" ? "Watchvane | Privacy" :
+  document.title = route === "settings" ? "Watchvane | Settings" : route === "privacy" ? "Watchvane | Privacy" :
     route === "library" ? "Watchvane | My library" :
       route === "favorites" ? "Watchvane | Favorites" : "Watchvane | Your entertainment";
   renderDirectory();
   renderLibrary();
+  renderSettings();
+  if (route === "settings" && loaded) void describeStorage();
 }
 
 async function init() {
@@ -380,7 +453,13 @@ async function init() {
   els["entry-kind"].addEventListener("change", () => {
     els["entry-link"].placeholder = els["entry-kind"].value === "bookmark" ? "https://... (required)" : "https://...";
   });
-  $("export-backup").addEventListener("click", exportBackup);
+  $("export-backup").addEventListener("click", () => exportBackup());
+  $("settings-export").addEventListener("click", () => exportBackup("settings"));
+  $("reset-data").addEventListener("click", openResetDialog);
+  $("cancel-reset").addEventListener("click", () => els["reset-dialog"].close());
+  els["reset-confirmation"].addEventListener("input", () => { els["confirm-reset"].disabled = saving || els["reset-confirmation"].value !== "DELETE"; });
+  els["reset-dialog"].addEventListener("cancel", (event) => { if (saving) event.preventDefault(); });
+  $("reset-form").addEventListener("submit", resetPersonalData);
   els["backup-file"].addEventListener("change", () => previewBackup(els["backup-file"].files?.[0]));
   $("cancel-import").addEventListener("click", () => { pendingBackup = null; els["import-dialog"].close(); });
   els["confirm-import"].addEventListener("click", applyBackup);
@@ -397,16 +476,16 @@ async function init() {
     (async () => {
       const database = await openWatchvaneDB();
       try {
-        const [saved, library] = await Promise.all([readFavorites(database), readLibrary(database)]);
-        return { database, saved, library };
+        const data = await readPersonalData(database);
+        return { database, data };
       } catch (error) { database.close(); throw error; }
     })()
   ]);
   if (storage.status === "fulfilled") {
     db = storage.value.database;
-    favorites = storage.value.saved;
-    libraryItems = storage.value.library.items;
-    libraryEvents = storage.value.library.events;
+    favorites = storage.value.data.favorites;
+    libraryItems = storage.value.data.items;
+    libraryEvents = storage.value.data.events;
   } else {
     notice("storage-status", "Local favorites and library are unavailable in this browser. You can still browse platforms.");
     notice("library-status", "Local storage is unavailable. Library actions are disabled.");
@@ -425,6 +504,8 @@ async function init() {
   loaded = true;
   renderDirectory();
   renderLibrary();
+  renderSettings();
+  if (route === "settings") void describeStorage();
 }
 init().catch(() => {
   notice("catalogue-error", "Watchvane could not start. Reload to try again.");

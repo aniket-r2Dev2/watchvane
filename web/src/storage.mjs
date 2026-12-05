@@ -32,13 +32,20 @@ function transaction(db, stores, mode, work) {
   return new Promise((resolve, reject) => {
     let result;
     let failure;
+    let tx;
     try {
-      const tx = db.transaction(stores, mode);
+      tx = db.transaction(stores, mode);
       tx.oncomplete = () => resolve(result);
       tx.onabort = () => reject(failure ?? tx.error ?? new Error("Local data could not be saved."));
       tx.onerror = () => { failure ??= tx.error ?? new Error("Local data could not be saved."); };
       result = work(tx, (value) => { result = value; }, (error) => { failure = error; tx.abort(); });
-    } catch (error) { reject(error); }
+    } catch (error) {
+      // A synchronous exception after an earlier write must not commit a partial operation.
+      failure = error;
+      if (tx) {
+        try { tx.abort(); } catch { reject(error); }
+      } else reject(error);
+    }
   });
 }
 export function readFavorites(db) {
@@ -69,6 +76,32 @@ export function readLibrary(db) {
       tx.onabort = () => reject(tx.error ?? new Error("Could not read your library."));
       tx.onerror = () => reject(tx.error ?? new Error("Could not read your library."));
     } catch (error) { reject(error); }
+  });
+}
+// One read transaction provides a consistent snapshot, including cross-tab writes.
+export function readPersonalData(db) {
+  return transaction(db, [FAVORITES, ITEMS, EVENTS], "readonly", (tx, setResult) => {
+    const favorites = tx.objectStore(FAVORITES).getAllKeys();
+    const items = tx.objectStore(ITEMS).getAll();
+    const events = tx.objectStore(EVENTS).getAll();
+    let remaining = 3;
+    const done = () => {
+      if (--remaining === 0) setResult({
+        favorites: new Set(favorites.result.filter((key) => typeof key === "string")),
+        items: items.result, events: events.result
+      });
+    };
+    favorites.onsuccess = done;
+    items.onsuccess = done;
+    events.onsuccess = done;
+  });
+}
+
+// Clear only Watchvane's current personal-data stores in one transaction.
+// Other sites, exported files, the catalogue and native data are not affected.
+export function clearPersonalData(db) {
+  return transaction(db, [FAVORITES, ITEMS, EVENTS], "readwrite", (tx) => {
+    for (const name of [FAVORITES, ITEMS, EVENTS]) tx.objectStore(name).clear();
   });
 }
 export function addLibraryItem(db, fields, now = Date.now()) {
