@@ -248,6 +248,7 @@ try:
                 page.get_by_role("button", name="Cancel").click()
                 page.reload()
                 page.get_by_role("link", name="Favorites", exact=True).click()
+                expect(page.locator(".platform-card")).to_have_count(1)
                 expect(page.locator(".platform-card h3")).to_have_text("Netflix")
                 page.get_by_role("link", name="My library", exact=True).click()
                 expect(page.locator("#stat-watched")).to_have_text("1")
