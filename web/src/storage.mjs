@@ -112,6 +112,24 @@ export function addLibraryItem(db, fields, now = Date.now()) {
     return item;
   });
 }
+// The read and add share a write transaction, so concurrent tabs cannot duplicate a source link.
+export function addDiscoveredShow(db, fields, now = Date.now()) {
+  const clean = validateLibraryFields(fields);
+  if (clean.kind !== "show" || !/^https:\/\/www\.tvmaze\.com\/shows\/[1-9]\d*$/.test(clean.link ?? "")) throw new Error("Invalid TVmaze source.");
+  return transaction(db, [ITEMS], "readwrite", (tx, setResult, fail) => {
+    const store = tx.objectStore(ITEMS);
+    const request = store.getAll();
+    request.onsuccess = () => {
+      try {
+        const existing = request.result.find(item => item.kind === "show" && item.link === clean.link);
+        if (existing) { setResult(existing); return; }
+        const item = { id: newID(), ...clean, createdAt: now, watchedAt: null };
+        store.add(item);
+        setResult(item);
+      } catch (error) { fail(error); }
+    };
+  });
+}
 export function updateLibraryItem(db, id, fields) {
   const clean = validateLibraryFields(fields);
   return transaction(db, [ITEMS], "readwrite", (tx, setResult, fail) => {

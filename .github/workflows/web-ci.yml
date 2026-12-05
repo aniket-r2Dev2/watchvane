@@ -39,6 +39,8 @@ jobs:
           python3 -m playwright install --with-deps chromium firefox webkit
       - name: Browser regression checks
         run: python3 web/tests/browser_smoke.py
+      - name: Live TVmaze browser contract
+        run: python3 web/tests/live_tv_discovery.py
       - name: Upload tested static build and screenshots
         uses: actions/upload-artifact@v4
         with:

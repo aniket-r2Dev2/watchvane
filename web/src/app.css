@@ -115,3 +115,9 @@ dialog::backdrop { background: rgb(0 0 0 / 48%); }
 #settings-status, #settings-error { margin-top: 16px; }
 #reset-error { margin: 0; }
 .dialog-actions .danger-button { color: var(--wv-error); }
+
+.discovery-form { align-items: flex-end; margin: 20px 0; }
+.discovery-form label { flex: 1 1 220px; }
+.discovery-form button { min-height: 46px; }
+.show-card button { min-height: 44px; border: 1px solid var(--wv-border); border-radius: 9px; background: var(--wv-surface); cursor: pointer; }
+.show-card button:disabled { opacity: .65; cursor: not-allowed; }

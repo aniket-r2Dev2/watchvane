@@ -1,7 +1,8 @@
 import { displayText, filterPlatforms, validateCatalogue } from "./catalogue.mjs";
+import { createShowSearch, filterShows } from "./discovery.mjs";
 import { createLibraryBackup, parseLibraryBackup, previewLibraryImport } from "./library.mjs";
 import {
-  addLibraryItem, clearLibraryHistory, clearPersonalData, deleteLibraryItem, importLibraryBackup,
+  addDiscoveredShow, addLibraryItem, clearLibraryHistory, clearPersonalData, deleteLibraryItem, importLibraryBackup,
   openWatchvaneDB, readFavorites, readLibrary, readPersonalData, recordLinkRequest, setFavorite,
   toggleWatched, updateLibraryItem
 } from "./storage.mjs";
@@ -28,6 +29,8 @@ let libraryTab = "watchlist";
 let editingID = null;
 let pendingBackup = null;
 let saving = false;
+const searchShows = createShowSearch();
+let showResults = [], showController = null, showSaving = false;
 
 function notice(id, message) {
   els[id].textContent = message;
@@ -408,9 +411,75 @@ async function resetPersonalData(event) {
   }
 }
 
+function resetDiscovery() {
+  showController?.abort();
+  showController = null;
+  showResults = [];
+  $("show-query").value = "";
+  $("show-genre").replaceChildren(option("", "All genres"));
+  $("show-language").replaceChildren(option("", "All languages"));
+  $("show-status").textContent = "Search for a TV show to get started.";
+  $("show-results").replaceChildren();
+  $("show-count").textContent = "";
+}
+function renderDiscovery() {
+  const visible = filterShows(showResults, $("show-genre").value, $("show-language").value);
+  const fragment = document.createDocumentFragment();
+  for (const show of visible) {
+    const card = document.createElement("article");
+    card.className = "platform-card show-card";
+    const meta = [show.year, show.language, ...show.genres, show.rating === null ? "" : show.rating + "/10 on TVmaze"].filter(Boolean);
+    const source = textNode("a", "View metadata on TVmaze", "open-link");
+    source.href = show.link;
+    source.target = "_blank";
+    source.rel = "noopener noreferrer";
+    const saved = libraryItems.some(item => item.kind === "show" && item.link === show.link);
+    const button = makeButton(saved ? "Saved to library" : "Save to library", "quiet-button", async () => {
+      if (!db || saving || showSaving) return;
+      showSaving = true;
+      renderDiscovery();
+      try {
+        await addDiscoveredShow(db, { title: show.title, kind: "show", link: show.link });
+        await refreshLibrary();
+        $("show-status").textContent = "Saved to your private library.";
+      } catch { $("show-status").textContent = "Could not save this show. Try again."; }
+      finally { showSaving = false; renderDiscovery(); }
+    });
+    button.disabled = !db || saving || showSaving || saved;
+    card.append(textNode("h3", show.title), textNode("p", meta.join(" · ") || "TV show", "metadata"), source, button);
+    fragment.append(card);
+  }
+  $("show-results").replaceChildren(fragment);
+  $("show-count").textContent = visible.length + " matching shows";
+}
+async function submitShowSearch(event) {
+  event.preventDefault();
+  showController?.abort();
+  const controller = new AbortController();
+  showController = controller;
+  showResults = [];
+  $("show-genre").replaceChildren(option("", "All genres"));
+  $("show-language").replaceChildren(option("", "All languages"));
+  renderDiscovery();
+  $("show-status").textContent = "Searching TVmaze...";
+  try {
+    const result = await searchShows($("show-query").value, controller.signal);
+    if (showController !== controller || route !== "discovery") return;
+    showResults = result.shows;
+    for (const genre of [...new Set(showResults.flatMap(s => s.genres))].sort()) $("show-genre").append(option(genre, displayText(genre)));
+    for (const language of [...new Set(showResults.map(s => s.language).filter(Boolean))].sort()) $("show-language").append(option(language, displayText(language)));
+    $("show-status").textContent = showResults.length ? "Metadata fetched " + dateLabel(result.fetchedAt) + "." : "No shows found. Try a different title.";
+    renderDiscovery();
+  } catch (error) {
+    if (showController === controller && route === "discovery") $("show-status").textContent = error.message;
+  } finally { if (showController === controller) showController = null; }
+}
 function navigate() {
   const hash = location.hash.slice(1);
-  route = ["library", "favorites", "privacy", "settings"].includes(hash) ? hash : "home";
+  const previousRoute = route;
+  route = ["library", "favorites", "privacy", "settings", "discovery"].includes(hash) ? hash : "home";
+  if (previousRoute === "discovery" && route !== "discovery") resetDiscovery();
+  $("discovery").hidden = route !== "discovery";
   for (const link of document.querySelectorAll("[data-route]")) {
     if (link.dataset.route === route) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -428,7 +497,7 @@ function navigate() {
     els["page-description"].textContent = "Explore official streaming platforms and keep your favorites close.";
     els["results-title"].textContent = "Platforms";
   }
-  document.title = route === "settings" ? "Watchvane | Settings" : route === "privacy" ? "Watchvane | Privacy" :
+  document.title = route === "discovery" ? "Watchvane | Discover TV" : route === "settings" ? "Watchvane | Settings" : route === "privacy" ? "Watchvane | Privacy" :
     route === "library" ? "Watchvane | My library" :
       route === "favorites" ? "Watchvane | Favorites" : "Watchvane | Your entertainment";
   renderDirectory();
@@ -440,6 +509,9 @@ function navigate() {
 async function init() {
   navigate();
   window.addEventListener("hashchange", navigate);
+  $("show-form").addEventListener("submit", submitShowSearch);
+  $("show-genre").addEventListener("change", renderDiscovery);
+  $("show-language").addEventListener("change", renderDiscovery);
   for (const element of [els.search, els.category, els.region]) {
     element.addEventListener(element === els.search ? "input" : "change", renderDirectory);
   }
@@ -502,6 +574,7 @@ async function init() {
     els.count.textContent = "Catalogue unavailable";
   }
   loaded = true;
+  renderDiscovery();
   renderDirectory();
   renderLibrary();
   renderSettings();
