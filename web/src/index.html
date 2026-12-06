@@ -56,8 +56,8 @@
         <label>Show name<input id="show-query" type="search" minlength="2" maxlength="100" autocomplete="off" required></label>
         <button type="submit" class="primary-button">Search shows</button>
       </form>
-      <div class="filters"><label>Genre<select id="show-genre"><option value="">All genres</option></select></label>
-        <label>Language<select id="show-language"><option value="">All languages</option></select></label></div>
+      <div class="filters"><label><span id="show-genre-label">Genre</span><select id="show-genre" aria-labelledby="show-genre-label"><option value="">All genres</option></select></label>
+        <label><span id="show-language-label">Language</span><select id="show-language" aria-labelledby="show-language-label"><option value="">All languages</option></select></label></div>
       <p id="show-status" role="status" class="notice status-notice">Search for a TV show to get started.</p>
       <p id="show-count" role="status"></p>
       <div id="show-results" class="platform-grid"></div>

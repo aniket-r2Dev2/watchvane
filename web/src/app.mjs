@@ -441,8 +441,8 @@ function renderDiscovery() {
       try {
         await addDiscoveredShow(db, { title: show.title, kind: "show", link: show.link });
         await refreshLibrary();
-        $("show-status").textContent = "Saved to your private library.";
-      } catch { $("show-status").textContent = "Could not save this show. Try again."; }
+        if (route === "discovery" && showResults.includes(show)) $("show-status").textContent = "Saved to your private library.";
+      } catch { if (route === "discovery" && showResults.includes(show)) $("show-status").textContent = "Could not save this show. Try again."; }
       finally { showSaving = false; renderDiscovery(); }
     });
     button.disabled = !db || saving || showSaving || saved;
