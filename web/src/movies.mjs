@@ -1,8 +1,36 @@
 const origin = "https://www.wikidata.org";
 const validID = id => typeof id === "string" && /^Q[1-9][0-9]{0,15}$/.test(id);
 const clean = (value, max) => typeof value === "string" && value.trim().length <= max && !/[\u0000-\u001f\u007f]/u.test(value) ? value.trim() : "";
-function check(data) {
-  if (data?.error) throw new Error(["maxlag", "readonly", "ratelimited"].includes(data.error.code) ? "Wikidata is temporarily busy. Try again later." : "Wikidata returned an API error.");
+class BusyError extends Error {
+  constructor(code, delay) {
+    super("Wikidata is temporarily busy (" + code + "). Try again later.");
+    this.code = code;
+    this.delay = delay;
+  }
+}
+function retryDelay(header, now, fallback) {
+  if (!header) return fallback;
+  if (/^\d+$/.test(header)) return Math.max(5, Number(header));
+  const date = Date.parse(header);
+  return Number.isFinite(date) ? Math.max(5, Math.ceil((date - now) / 1000)) : fallback;
+}
+function check(data, header = null, now = Date.now()) {
+  if (!data?.error) return;
+  const code = data.error.code;
+  if (code === "maxlag" || code === "readonly" || code === "ratelimited") {
+    const lag = data.error.lag;
+    const fallback = code === "maxlag" ? Math.max(10, typeof lag === "number" && Number.isFinite(lag) ? Math.ceil(lag) : 0) : 60;
+    throw new BusyError(code, Math.max(retryDelay(header, now, fallback), code === "maxlag" && typeof lag === "number" && Number.isFinite(lag) ? Math.ceil(lag) : 0));
+  }
+  throw new Error("Wikidata returned an API error.");
+}
+function sleepSeconds(seconds, signal) {
+  return new Promise((resolve, reject) => {
+    const cancel = () => { clearTimeout(timer); signal.removeEventListener("abort", cancel); reject(new DOMException("Cancelled", "AbortError")); };
+    if (signal.aborted) { reject(new DOMException("Cancelled", "AbortError")); return; }
+    const timer = setTimeout(() => { signal.removeEventListener("abort", cancel); resolve(); }, seconds * 1000);
+    signal.addEventListener("abort", cancel, { once: true });
+  });
 }
 export function candidates(data) {
   check(data);
@@ -39,7 +67,7 @@ async function boundedJSON(response) {
     return JSON.parse(text + decoder.decode());
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
 }
-export function createMovieSearch({ fetcher = globalThis.fetch, now = Date.now, background = false } = {}) {
+export function createMovieSearch({ fetcher = globalThis.fetch, now = Date.now, background = false, sleep = sleepSeconds } = {}) {
   const cache = new Map();
   let next = 0, active = false;
   return async (value, signal) => {
@@ -52,21 +80,47 @@ export function createMovieSearch({ fetcher = globalThis.fetch, now = Date.now, 
     active = true; next = now() + 2000;
     const controller = new AbortController(), cancel = () => controller.abort();
     signal?.addEventListener("abort", cancel, { once: true });
-    const timeout = setTimeout(cancel, 25000);
-    async function request(params) {
+    const timeout = setTimeout(cancel, background ? 250000 : 25000);
+    let retries = 0, waited = 0;
+    const delays = [10, 30, 60];
+    async function requestOnce(params) {
       const url = new URL("/w/api.php", origin);
       url.search = new URLSearchParams({ ...params, format: "json", origin: "*", ...(background ? { maxlag: "5" } : {}) });
-      const response = await fetcher(url, { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal: controller.signal,
-        headers: { "Api-User-Agent": "Watchvane web (https://github.com/aniket-r2Dev2/watchvane)" } });
-      const retry = response.headers.get("Retry-After");
-      const cooldown = () => { next = Math.max(next, now() + Math.max(60, retry && /^\d+$/.test(retry) ? Number(retry) : 60) * 1000); };
-      if (response.status === 429 || response.status === 503) { cooldown(); throw new Error("Wikidata is temporarily busy. Try again later."); }
-      if (!response.ok) throw new Error("Wikidata is unavailable.");
-      const data = await boundedJSON(response);
-      if (["maxlag", "readonly", "ratelimited"].includes(data?.error?.code)) cooldown();
-      check(data);
       if (controller.signal.aborted) throw new DOMException("Cancelled", "AbortError");
-      return data;
+      const attemptTimeout = setTimeout(cancel, 25000);
+      try {
+        const response = await fetcher(url, { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal: controller.signal,
+          headers: { "Api-User-Agent": "Watchvane web (https://github.com/aniket-r2Dev2/watchvane)" } });
+        const retry = response.headers.get("Retry-After");
+        if (response.status === 429 || response.status === 503) {
+          await response.body?.cancel().catch(() => {});
+          throw new BusyError("HTTP " + response.status, retryDelay(retry, now(), 60));
+        }
+        if (!response.ok) { await response.body?.cancel().catch(() => {}); throw new Error("Wikidata is unavailable."); }
+        const data = await boundedJSON(response);
+        check(data, retry, now());
+        if (controller.signal.aborted) throw new DOMException("Cancelled", "AbortError");
+        return data;
+      } finally { clearTimeout(attemptTimeout); }
+    }
+    // Share the retry budget across search and entity validation. Never retry HTTP
+    // failures, rate limits, unknown API errors or user-initiated requests.
+    async function request(params) {
+      while (true) {
+        try { return await requestOnce(params); }
+        catch (error) {
+          if (!(error instanceof BusyError)) throw error;
+          const wait = Math.max(error.delay, delays[retries] ?? 0);
+          if (controller.signal.aborted || !background || !["maxlag", "readonly"].includes(error.code) ||
+              retries >= delays.length || wait > 120 - waited) {
+            next = Math.max(next, now() + Math.max(60, error.delay) * 1000);
+            throw error;
+          }
+          retries++; waited += wait;
+          await sleep(wait, controller.signal);
+          if (controller.signal.aborted) throw new DOMException("Cancelled", "AbortError");
+        }
+      }
     }
     try {
       const rows = candidates(await request({ action: "wbsearchentities", search: query, language: "en", type: "item", limit: "15" }));

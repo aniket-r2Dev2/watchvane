@@ -13,6 +13,7 @@ try:
         browser = p.chromium.launch()
         page = browser.new_page()
         page.goto(f"http://127.0.0.1:{server.server_port}/")
+        # Do not bypass CORS, remove maxlag, or substitute fixture data when Wikimedia is busy.
         result = page.evaluate("""async () => {
           const { createMovieSearch } = await import('/movies.mjs');
           const search = createMovieSearch({ background: true });

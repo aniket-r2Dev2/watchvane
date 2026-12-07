@@ -32,3 +32,63 @@ test("empty skips claims, busy is not empty, and oversized body rejected", async
   const controller=new AbortController();controller.abort();
   await assert.rejects(big("film",controller.signal),{name:"AbortError"});
 });
+
+test("background maxlag retries honor server delay and retain maxlag across both stages", async () => {
+  let calls = 0;
+  const waits = [], actions = [];
+  const lookup = createMovieSearch({ background: true, now: () => 1000, sleep: async seconds => { waits.push(seconds); },
+    fetcher: async url => {
+      calls++; actions.push(url.searchParams.get("action"));
+      assert.equal(url.searchParams.get("maxlag"), "5");
+      if (calls === 1) return new Response('{"error":{"code":"maxlag","lag":7}}', { headers: { "Retry-After": "20" } });
+      if (calls === 3) return new Response('{"error":{"code":"readonly"}}', { headers: { "Retry-After": "5" } });
+      return new Response(JSON.stringify(calls === 2 ? search : entities));
+    } });
+  assert.equal((await lookup("film")).films.length, 1);
+  assert.deepEqual(waits, [20, 30]);
+  assert.deepEqual(actions, ["wbsearchentities", "wbsearchentities", "wbgetentities", "wbgetentities"]);
+});
+test("background busy retry budget is bounded and excessive server waits are not retried", async () => {
+  let calls = 0;
+  const waits = [];
+  const lookup = createMovieSearch({ background: true, sleep: async seconds => { waits.push(seconds); },
+    fetcher: async () => { calls++; return new Response('{"error":{"code":"maxlag"}}'); } });
+  await assert.rejects(lookup("film"), /maxlag/);
+  assert.deepEqual(waits, [10, 30, 60]);
+  assert.equal(calls, 4);
+  let excessiveCalls = 0;
+  const excessive = createMovieSearch({ background: true, sleep: async () => assert.fail("must not retry"),
+    fetcher: async () => { excessiveCalls++; return new Response('{"error":{"code":"maxlag"}}', { headers: { "Retry-After": "121" } }); } });
+  await assert.rejects(excessive("film"), /maxlag/);
+  assert.equal(excessiveCalls, 1);
+});
+test("interactive, rate limit and unrelated errors never retry", async () => {
+  for (const [background, status, code] of [[false, 200, "maxlag"], [true, 200, "ratelimited"], [true, 429, "maxlag"], [true, 503, "maxlag"], [true, 200, "badvalue"]]) {
+    let calls = 0;
+    const lookup = createMovieSearch({ background, sleep: async () => assert.fail("must not retry"),
+      fetcher: async () => { calls++; return new Response(JSON.stringify({ error: { code } }), { status }); } });
+    await assert.rejects(lookup("film"));
+    assert.equal(calls, 1);
+  }
+});
+test("background cancellation during backoff prevents another request", async () => {
+  let calls = 0;
+  const controller = new AbortController();
+  const lookup = createMovieSearch({ background: true, sleep: async () => controller.abort(),
+    fetcher: async () => { calls++; return new Response('{"error":{"code":"maxlag"}}'); } });
+  await assert.rejects(lookup("film", controller.signal), { name: "AbortError" });
+  assert.equal(calls, 1);
+});
+test("HTTP-date retry header and shared sleep budget are respected", async () => {
+  let calls = 0;
+  const waits = [];
+  const now = () => 1000;
+  const lookup = createMovieSearch({ background: true, now, sleep: async seconds => { waits.push(seconds); },
+    fetcher: async () => {
+      calls++;
+      return new Response('{"error":{"code":"maxlag"}}', { headers: { "Retry-After": new Date(now() + 70000).toUTCString() } });
+    } });
+  await assert.rejects(lookup("film"), /maxlag/);
+  assert.equal(calls, 2);
+  assert.deepEqual(waits, [70]);
+});

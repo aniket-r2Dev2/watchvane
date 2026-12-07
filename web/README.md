@@ -34,7 +34,7 @@ Search TVmaze explicitly from Discover. The browser sends only the submitted que
 
 ## Movie discovery
 
-Anonymous Wikidata Action API search checks up to 15 English-language candidates for direct, non-deprecated film classification. Validated source links, CC0 metadata, bounded requests, memory-only cache and atomic local deduplication are used. See https://www.wikidata.org/wiki/Wikidata:Licensing and https://www.mediawiki.org/wiki/API:Cross-site_requests. Metadata is not streaming availability.
+Anonymous Wikidata Action API search checks up to 15 English-language candidates for direct, non-deprecated film classification. Validated source links, CC0 metadata, bounded requests, memory-only cache and atomic local deduplication are used. See https://www.wikidata.org/wiki/Wikidata:Licensing and https://www.mediawiki.org/wiki/API:Cross-site_requests. Metadata is not streaming availability. Automated live checks retain maxlag=5 and retry only maxlag/readonly responses, with at most three retries across both request stages, growing delays of 10, 30 and 60 seconds, server Retry-After minimums where exposed, and a total sleep budget of 120 seconds. Interactive requests, HTTP failures and rate limits are not retried. The live check still fails on exhaustion or invalid results; no mocked response can satisfy it.
 
 ## Privacy and security
 
