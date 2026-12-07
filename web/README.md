@@ -28,9 +28,13 @@ This increment does not yet export native custom platforms or native preferences
 
 Settings provides advisory browser-origin quota and persistence information when supported, an export of the current favorites/library/activity from one consistent read transaction, and an explicit typed-confirmation reset. The reset clears all three current personal-data stores atomically, with rollback on failure. Close other Watchvane tabs before resetting, as they may retain stale state or write again. Exported files, other origins, provider websites and the native app are unaffected. No storage persistence permission is requested automatically. Custom platforms and native preferences are not yet included.
 
+## TV discovery
+
+Search TVmaze explicitly from Discover. The browser sends only the submitted query to the keyless HTTPS API, with credentials omitted, no referrer and redirects rejected. Results are normalized, bounded, cached in memory for five minutes and filtered locally. Metadata links and attribution identify TVmaze as the source; adapted metadata remains CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). See https://www.tvmaze.com/api for documented CORS, license and rate limits. No images or HTML summaries are loaded. Metadata does not verify playback or regional availability. Saving uses the existing local library format, with source-link deduplication in a single IndexedDB write transaction. Movie search and schedules remain separate increments.
+
 ## Privacy and security
 
-No library data or favorites are sent to Watchvane servers. No account, analytics, tracking, remote fonts or discovery API is used by this web application. Opening a saved link leaves Watchvane and is recorded locally as a request to open, not evidence of playback. Provider sites apply their own privacy policies. Browser storage can be cleared or evicted, so export backups regularly.
+No library data or favorites are sent to Watchvane servers. No account, analytics, tracking or remote fonts are used. Explicit TV searches send the query and IP address directly to TVmaze; saved data is not transmitted. Opening a saved link leaves Watchvane and is recorded locally as a request to open, not evidence of playback. Provider sites apply their own privacy policies. Browser storage can be cleared or evicted, so export backups regularly.
 
 ## Validation
 

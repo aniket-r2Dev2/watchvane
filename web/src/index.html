@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://api.tvmaze.com; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="description" content="Find, save and organize entertainment with Watchvane. Private, local-first and free.">
   <title>Watchvane | Your entertainment</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
@@ -20,6 +20,7 @@
       <a class="brand" href="#home" aria-label="Watchvane home"><img src="./mark.svg" alt="" width="40" height="40"><span>watchvane</span></a>
       <nav aria-label="Main navigation">
         <a href="#home" data-route="home">Home</a>
+        <a href="#discovery" data-route="discovery">Discover</a>
         <a href="#library" data-route="library">My library</a>
         <a href="#favorites" data-route="favorites">Favorites</a>
         <a href="#settings" data-route="settings">Settings</a>
@@ -45,6 +46,22 @@
       <div id="platforms" class="platform-grid" aria-labelledby="results-title"></div>
       <p id="empty" class="empty" hidden>No matching platforms. Try another search or filter.</p>
       <p class="fine-print">Region and pricing are catalogue hints, not verified title availability or current prices. Provider subscriptions and restrictions may apply. Links open official websites in a new tab.</p>
+    </section>
+
+    <section id="discovery" aria-labelledby="discovery-title" hidden>
+      <div class="intro"><p class="eyebrow">DISCOVER TV</p><h1 id="discovery-title">Find your next show.</h1>
+      <p>Search TVmaze for television metadata, then save a title to your private library. Results do not indicate streaming availability.</p></div>
+      <p class="fine-print">Only submitted searches are sent directly to TVmaze, which receives your query and IP address. No account or API key is needed. Search results stay in memory.</p>
+      <form id="show-form" class="discovery-form library-actions" role="search" aria-label="Search television shows">
+        <label>Show name<input id="show-query" type="search" minlength="2" maxlength="100" autocomplete="off" required></label>
+        <button type="submit" class="primary-button">Search shows</button>
+      </form>
+      <div class="filters"><label><span id="show-genre-label">Genre</span><select id="show-genre" aria-labelledby="show-genre-label"><option value="">All genres</option></select></label>
+        <label><span id="show-language-label">Language</span><select id="show-language" aria-labelledby="show-language-label"><option value="">All languages</option></select></label></div>
+      <p id="show-status" role="status" class="notice status-notice">Search for a TV show to get started.</p>
+      <p id="show-count" role="status"></p>
+      <div id="show-results" class="platform-grid"></div>
+      <p class="fine-print">TV metadata by <a href="https://www.tvmaze.com/" target="_blank" rel="noopener noreferrer">TVmaze</a>, licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>. Results are normalized and filtered; API updates may take an hour to appear.</p>
     </section>
 
     <section id="library" aria-labelledby="library-title" hidden>
@@ -114,7 +131,7 @@
       <h1 id="privacy-title">Your data, your device.</h1>
       <p>Watchvane does not require an account, collect analytics or upload your favorites, library or activity. These are stored in IndexedDB in this browser and may be removed by your browser or when you clear site data.</p>
       <p>Use Export JSON to keep a private backup, and Import backup to restore it on another device. Settings also lets you export or clear all current web personal data. Backups contain your saved titles, links and activity. Keep exported files somewhere private.</p>
-      <p>Opening a streaming website leaves Watchvane. The provider may collect data under its own privacy policy. The hosting provider processes ordinary website requests. No external discovery APIs are used in this web release.</p>
+      <p>Opening a streaming website leaves Watchvane. The provider may collect data under its own privacy policy. The hosting provider processes ordinary website requests. Submitted TV searches go directly to TVmaze; the service receives your search query and IP address. Search results are cached only in memory. No saved library or favorites are transmitted.</p>
       <p>Watchvane does not provide streaming content, bypass DRM or verify subscription eligibility. Cross-device sync is not included.</p>
       <a href="#home">Return to platforms</a>
     </section>
