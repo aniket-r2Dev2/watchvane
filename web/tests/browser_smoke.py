@@ -1,6 +1,7 @@
 """Hosted browser checks for the provider directory and local personal library."""
 import json
 from functools import partial
+from urllib.parse import urlparse, parse_qs
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
@@ -26,7 +27,7 @@ try:
             for scheme in ("light", "dark"):
                 context = browser.new_context(color_scheme=scheme, viewport={"width": 1440, "height": 900})
                 page = context.new_page()
-                errors, outside, intentional_external, discovery_requests = [], [], [], []
+                errors, outside, intentional_external, discovery_requests, movie_requests = [], [], [], [], []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
                 def intercept(route):
@@ -39,6 +40,20 @@ try:
                             {"show": {"id": 12, "name": "Example Show", "language": "English", "genres": ["Drama"], "premiered": "2020-01-01"}},
                             {"show": {"id": 13, "name": "Example Comedy", "language": "French", "genres": ["Comedy"]}},
                         ], headers={"Access-Control-Allow-Origin": "*"})
+                    elif url.startswith("https://www.wikidata.org/w/api.php?"):
+                        params = parse_qs(urlparse(url).query)
+                        headers = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Api-User-Agent"}
+                        if route.request.method == "OPTIONS":
+                            route.fulfill(status=204, headers=headers)
+                        else:
+                            movie_requests.append(params)
+                            assert params["origin"] == ["*"]
+                            if params["action"] == ["wbsearchentities"]:
+                                assert params["search"] == ["Example Film"]
+                                route.fulfill(json={"search": [{"id": "Q12", "label": "Example Film"}, {"id": "Q13", "label": "Example Book"}]}, headers=headers)
+                            else:
+                                assert params["ids"] == ["Q12|Q13"]
+                                route.fulfill(json={"entities": {"Q12": {"claims": {"P31": [{"rank": "normal", "mainsnak": {"datavalue": {"value": {"id": "Q11424"}}}}]}}, "Q13": {"claims": {}}}}, headers=headers)
                     elif url == "https://example.org/movie":
                         intentional_external.append(url)
                         route.abort()
@@ -320,6 +335,25 @@ try:
                 page.get_by_role("button", name="Search shows").click()
                 expect(page.locator(".show-card h3")).to_have_text(["Example Show", "Example Comedy"])
                 assert len(discovery_requests) == 2
+                assert not movie_requests
+                page.get_by_role("link", name="Discover movies").click()
+                expect(page.get_by_role("heading", name="Find your next movie.")).to_be_visible()
+                assert not movie_requests
+                for width in (320, 375, 768, 1024, 1440):
+                    page.set_viewport_size({"width": width, "height": 900})
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.get_by_label("Movie title").fill("Example Film")
+                assert not movie_requests
+                page.get_by_role("button", name="Search movies").click()
+                expect(page.locator(".movie-card h3")).to_have_text("Example Film")
+                expect(page.locator(".movie-card a")).to_have_attribute("href", "https://www.wikidata.org/wiki/Q12")
+                page.get_by_role("button", name="Save to library").click()
+                expect(page.get_by_role("button", name="Saved to library")).to_be_disabled()
+                page.get_by_role("link", name="My library", exact=True).click()
+                expect(page.locator("#stat-watchlist")).to_have_text("2")
+                page.reload()
+                expect(page.locator(".library-card").filter(has_text="Example Film")).to_be_visible()
+                assert len(movie_requests) == 2
 
                 assert not errors, errors
                 assert not outside, outside

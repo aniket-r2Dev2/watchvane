@@ -1,8 +1,9 @@
 import { displayText, filterPlatforms, validateCatalogue } from "./catalogue.mjs";
 import { createShowSearch, filterShows } from "./discovery.mjs";
+import { createMovieSearch } from "./movies.mjs";
 import { createLibraryBackup, parseLibraryBackup, previewLibraryImport } from "./library.mjs";
 import {
-  addDiscoveredShow, addLibraryItem, clearLibraryHistory, clearPersonalData, deleteLibraryItem, importLibraryBackup,
+  addDiscoveredMovie, addDiscoveredShow, addLibraryItem, clearLibraryHistory, clearPersonalData, deleteLibraryItem, importLibraryBackup,
   openWatchvaneDB, readFavorites, readLibrary, readPersonalData, recordLinkRequest, setFavorite,
   toggleWatched, updateLibraryItem
 } from "./storage.mjs";
@@ -31,6 +32,8 @@ let pendingBackup = null;
 let saving = false;
 const searchShows = createShowSearch();
 let showResults = [], showController = null, showSaving = false;
+const searchMovies = createMovieSearch();
+let movieResults = [], movieController = null, movieSaving = false;
 
 function notice(id, message) {
   els[id].textContent = message;
@@ -474,14 +477,68 @@ async function submitShowSearch(event) {
     if (showController === controller && route === "discovery") $("show-status").textContent = error.message;
   } finally { if (showController === controller) showController = null; }
 }
+function resetMovies() {
+  movieController?.abort();
+  movieController = null;
+  movieResults = [];
+  $("movie-query").value = "";
+  $("movie-status").textContent = "Search for a movie to get started.";
+  $("movie-results").replaceChildren();
+  $("movie-submit").disabled = false;
+}
+function renderMovies() {
+  const fragment = document.createDocumentFragment();
+  for (const movie of movieResults) {
+    const card = document.createElement("article");
+    card.className = "platform-card show-card movie-card";
+    const source = textNode("a", "View metadata on Wikidata", "open-link");
+    source.href = movie.link;
+    source.target = "_blank";
+    source.rel = "noopener noreferrer";
+    const saved = libraryItems.some(item => item.kind === "movie" && item.link === movie.link);
+    const button = makeButton(saved ? "Saved to library" : "Save to library", "quiet-button", async () => {
+      if (!db || saving || movieSaving) return;
+      movieSaving = true; renderMovies();
+      try {
+        await addDiscoveredMovie(db, { title: movie.title, kind: "movie", link: movie.link });
+        await refreshLibrary();
+        if (route === "movies" && movieResults.includes(movie)) $("movie-status").textContent = "Saved to your private library.";
+      } catch { if (route === "movies" && movieResults.includes(movie)) $("movie-status").textContent = "Could not save this movie. Try again."; }
+      finally { movieSaving = false; renderMovies(); }
+    });
+    button.disabled = !db || saving || movieSaving || saved;
+    card.append(textNode("h3", movie.title), textNode("p", movie.description || "Film metadata", "metadata"), source, button);
+    fragment.append(card);
+  }
+  $("movie-results").replaceChildren(fragment);
+}
+async function submitMovieSearch(event) {
+  event.preventDefault();
+  if (movieController) return;
+  const controller = new AbortController();
+  movieController = controller;
+  movieResults = []; renderMovies();
+  $("movie-status").textContent = "Searching Wikidata...";
+  $("movie-submit").disabled = true;
+  try {
+    const result = await searchMovies($("movie-query").value, controller.signal);
+    if (movieController !== controller || route !== "movies") return;
+    movieResults = result.films;
+    $("movie-status").textContent = movieResults.length ? "Metadata fetched " + dateLabel(result.fetchedAt) + "." : "No verified films found. Try a different title.";
+    renderMovies();
+  } catch (error) { if (movieController === controller && route === "movies") $("movie-status").textContent = error.message; }
+  finally { if (movieController === controller) { movieController = null; $("movie-submit").disabled = false; } }
+}
 function navigate() {
   const hash = location.hash.slice(1);
   const previousRoute = route;
-  route = ["library", "favorites", "privacy", "settings", "discovery"].includes(hash) ? hash : "home";
+  route = ["library", "favorites", "privacy", "settings", "discovery", "movies"].includes(hash) ? hash : "home";
   if (previousRoute === "discovery" && route !== "discovery") resetDiscovery();
+  if (previousRoute === "movies" && route !== "movies") resetMovies();
   $("discovery").hidden = route !== "discovery";
+  $("movies").hidden = route !== "movies";
   for (const link of document.querySelectorAll("[data-route]")) {
-    if (link.dataset.route === route) link.setAttribute("aria-current", "page");
+    if (link.dataset.route === (route === "movies" ? "discovery" : route)) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   els.directory.hidden = !["home", "favorites"].includes(route);
@@ -497,7 +554,7 @@ function navigate() {
     els["page-description"].textContent = "Explore official streaming platforms and keep your favorites close.";
     els["results-title"].textContent = "Platforms";
   }
-  document.title = route === "discovery" ? "Watchvane | Discover TV" : route === "settings" ? "Watchvane | Settings" : route === "privacy" ? "Watchvane | Privacy" :
+  document.title = route === "movies" ? "Watchvane | Discover movies" : route === "discovery" ? "Watchvane | Discover TV" : route === "settings" ? "Watchvane | Settings" : route === "privacy" ? "Watchvane | Privacy" :
     route === "library" ? "Watchvane | My library" :
       route === "favorites" ? "Watchvane | Favorites" : "Watchvane | Your entertainment";
   renderDirectory();
@@ -510,6 +567,7 @@ async function init() {
   navigate();
   window.addEventListener("hashchange", navigate);
   $("show-form").addEventListener("submit", submitShowSearch);
+  $("movie-form").addEventListener("submit", submitMovieSearch);
   $("show-genre").addEventListener("change", renderDiscovery);
   $("show-language").addEventListener("change", renderDiscovery);
   for (const element of [els.search, els.category, els.region]) {
@@ -574,6 +632,7 @@ async function init() {
     els.count.textContent = "Catalogue unavailable";
   }
   loaded = true;
+  renderMovies();
   renderDiscovery();
   renderDirectory();
   renderLibrary();
