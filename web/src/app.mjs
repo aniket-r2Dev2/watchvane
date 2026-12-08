@@ -1,6 +1,7 @@
 import { displayText, filterPlatforms, validateCatalogue } from "./catalogue.mjs";
 import { createShowSearch, filterShows } from "./discovery.mjs";
 import { createMovieSearch } from "./movies.mjs";
+import { rankShows } from "./recommendations.mjs";
 import { COUNTRIES, localDate, createScheduleSearch } from "./schedule.mjs";
 import { createLibraryBackup, parseLibraryBackup, previewLibraryImport } from "./library.mjs";
 import {
@@ -33,6 +34,7 @@ let pendingBackup = null;
 let saving = false;
 const searchShows = createShowSearch();
 let showResults = [], showController = null, showSaving = false;
+let personalized = false;
 const searchMovies = createMovieSearch();
 let movieResults = [], movieController = null, movieSaving = false;
 const loadSchedule = createScheduleSearch();
@@ -394,6 +396,7 @@ async function resetPersonalData(event) {
     favorites = new Set();
     libraryItems = [];
     libraryEvents = [];
+    resetRecommendations();
     pendingBackup = null;
     editingID = null;
     libraryTab = "watchlist";
@@ -417,7 +420,16 @@ async function resetPersonalData(event) {
   }
 }
 
+function resetRecommendations() {
+  personalized = false;
+  $("recommend-toggle").setAttribute("aria-pressed", "false");
+  $("recommend-genre").replaceChildren(option("", "No preference"));
+  $("recommend-language").replaceChildren(option("", "No preference"));
+  $("recommend-status").textContent = "";
+  $("recommend-panel").hidden = true;
+}
 function resetDiscovery() {
+  resetRecommendations();
   showController?.abort();
   showController = null;
   showResults = [];
@@ -429,7 +441,17 @@ function resetDiscovery() {
   $("show-count").textContent = "";
 }
 function renderDiscovery() {
-  const visible = filterShows(showResults, $("show-genre").value, $("show-language").value);
+  const filtered = filterShows(showResults, $("show-genre").value, $("show-language").value);
+  const preferences = { genres: [$("recommend-genre").value], languages: [$("recommend-language").value] };
+  const hasPreference = Boolean(preferences.genres[0] || preferences.languages[0]);
+  const ranked = personalized ? rankShows(filtered, preferences, libraryItems) : [];
+  const visible = personalized ? ranked.map(item => item.show) : filtered;
+  const reasons = new Map(ranked.map(item => [item.show.id, item.reasons]));
+  $("recommend-panel").hidden = !showResults.length;
+  $("recommend-status").textContent = !personalized ? "" :
+    !hasPreference ? "Select a preferred genre or language to see matches." :
+    visible.length ? "Ranked by your preferences. Saved and watched shows are excluded." :
+      "No unsaved shows match these preferences and filters.";
   const fragment = document.createDocumentFragment();
   for (const show of visible) {
     const card = document.createElement("article");
@@ -452,11 +474,13 @@ function renderDiscovery() {
       finally { showSaving = false; renderDiscovery(); }
     });
     button.disabled = !db || saving || showSaving || saved;
-    card.append(textNode("h3", show.title), textNode("p", meta.join(" · ") || "TV show", "metadata"), source, button);
+    card.append(textNode("h3", show.title), textNode("p", meta.join(" · ") || "TV show", "metadata"));
+    if (reasons.has(show.id)) card.append(textNode("p", "Why this matches: " + reasons.get(show.id).join(" · "), "recommend-reason"));
+    card.append(source, button);
     fragment.append(card);
   }
   $("show-results").replaceChildren(fragment);
-  $("show-count").textContent = visible.length + " matching shows";
+  $("show-count").textContent = visible.length + (personalized ? " recommended shows" : " matching shows");
 }
 async function submitShowSearch(event) {
   event.preventDefault();
@@ -464,6 +488,7 @@ async function submitShowSearch(event) {
   const controller = new AbortController();
   showController = controller;
   showResults = [];
+  resetRecommendations();
   $("show-genre").replaceChildren(option("", "All genres"));
   $("show-language").replaceChildren(option("", "All languages"));
   renderDiscovery();
@@ -472,8 +497,14 @@ async function submitShowSearch(event) {
     const result = await searchShows($("show-query").value, controller.signal);
     if (showController !== controller || route !== "discovery") return;
     showResults = result.shows;
-    for (const genre of [...new Set(showResults.flatMap(s => s.genres))].sort()) $("show-genre").append(option(genre, displayText(genre)));
-    for (const language of [...new Set(showResults.map(s => s.language).filter(Boolean))].sort()) $("show-language").append(option(language, displayText(language)));
+    for (const genre of [...new Set(showResults.flatMap(s => s.genres))].sort()) {
+      $("show-genre").append(option(genre, displayText(genre)));
+      $("recommend-genre").append(option(genre, displayText(genre)));
+    }
+    for (const language of [...new Set(showResults.map(s => s.language).filter(Boolean))].sort()) {
+      $("show-language").append(option(language, displayText(language)));
+      $("recommend-language").append(option(language, displayText(language)));
+    }
     $("show-status").textContent = showResults.length ? "Metadata fetched " + dateLabel(result.fetchedAt) + "." : "No shows found. Try a different title.";
     renderDiscovery();
   } catch (error) {
@@ -641,6 +672,13 @@ async function init() {
   $("movie-form").addEventListener("submit", submitMovieSearch);
   $("show-genre").addEventListener("change", renderDiscovery);
   $("show-language").addEventListener("change", renderDiscovery);
+  $("recommend-genre").addEventListener("change", renderDiscovery);
+  $("recommend-language").addEventListener("change", renderDiscovery);
+  $("recommend-toggle").addEventListener("click", () => {
+    personalized = !personalized;
+    $("recommend-toggle").setAttribute("aria-pressed", String(personalized));
+    renderDiscovery();
+  });
   for (const element of [els.search, els.category, els.region]) {
     element.addEventListener(element === els.search ? "input" : "change", renderDirectory);
   }
