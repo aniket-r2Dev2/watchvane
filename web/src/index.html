@@ -62,7 +62,8 @@
         <label><span id="show-language-label">Language</span><select id="show-language" aria-labelledby="show-language-label"><option value="">All languages</option></select></label></div>
       <section id="recommend-panel" class="settings-card recommend-panel" aria-labelledby="recommend-title" hidden>
         <h2 id="recommend-title">For you</h2>
-        <p class="fine-print">Personalize this search using explicit preferences. Only matching, unsaved shows are ranked; your saved and watched titles are excluded by source link. Preferences reset on a new search or when leaving Discover. No extra requests are made.</p>
+        <p class="fine-print">Personalize this search using explicit preferences. Only matching, unsaved shows are ranked; your saved and watched titles are excluded by source link. Per-search choices reset on a new search or when leaving Discover. Saved defaults can be managed in Settings. No extra requests are made.</p>
+        <label class="saved-preference-choice"><input id="recommend-saved" type="checkbox" disabled> Use saved discovery preferences</label>
         <div class="library-actions recommend-controls">
           <label><span id="recommend-genre-label">Preferred genre</span><select id="recommend-genre" aria-labelledby="recommend-genre-label"><option value="">No preference</option></select></label>
           <label><span id="recommend-language-label">Preferred language</span><select id="recommend-language" aria-labelledby="recommend-language-label"><option value="">No preference</option></select></label>
@@ -157,13 +158,22 @@
           <p class="fine-print">The estimate is for this website origin, not just your library. Private browsing and browser cleanup may remove data. Keep a separate backup.</p>
         </article>
         <article class="settings-card">
+          <h2>Discovery preferences</h2>
+          <p class="fine-print">Save up to 20 genres and 20 languages, separated by commas. Choose to use these defaults in Discover. Leave both fields empty and save to clear your choices. No preferences are sent to an API.</p>
+          <form id="preferences-form" class="preference-form">
+            <label>Saved genres<input id="pref-genres" type="text" maxlength="1220" placeholder="Drama, Comedy" disabled></label>
+            <label>Saved languages<input id="pref-languages" type="text" maxlength="1220" placeholder="English, Hindi" disabled></label>
+            <button id="pref-save" type="submit" disabled>Save discovery preferences</button>
+          </form>
+        </article>
+        <article class="settings-card">
           <h2>Backup and restore</h2>
-          <p>Export your favorites, titles and activity as a private JSON file. Restore existing backups from My library.</p>
+          <p>Export your favorites, titles, activity and discovery preferences as a private JSON file. Restore existing backups from My library.</p>
           <div class="library-actions"><button id="settings-export" type="button" disabled>Export personal data</button><a class="open-link" href="#library">Manage library and restore</a></div>
         </article>
         <article class="settings-card">
           <h2>Clear personal data</h2>
-          <p>Permanently delete all favorites, saved titles and activity from this browser. Export first, and close other Watchvane tabs before resetting. The provider directory and native app are not affected.</p>
+          <p>Permanently delete all favorites, saved titles, activity and discovery preferences from this browser. Export first, and close other Watchvane tabs before resetting. The provider directory and native app are not affected.</p>
           <button id="reset-data" class="danger-button" type="button" disabled>Clear all personal data</button>
         </article>
       </div>
@@ -172,9 +182,9 @@
     <section id="privacy" aria-labelledby="privacy-title" hidden>
       <p class="eyebrow">LOCAL FIRST</p>
       <h1 id="privacy-title">Your data, your device.</h1>
-      <p>Watchvane does not require an account, collect analytics or upload your favorites, library or activity. These are stored in IndexedDB in this browser and may be removed by your browser or when you clear site data.</p>
+      <p>Watchvane does not require an account, collect analytics or upload your favorites, library or activity. These and explicit saved discovery preferences are stored in IndexedDB in this browser and may be removed by your browser or when you clear site data.</p>
       <p>Use Export JSON to keep a private backup, and Import backup to restore it on another device. Settings also lets you export or clear all current web personal data. Backups contain your saved titles, links and activity. Keep exported files somewhere private.</p>
-      <p>Opening a streaming website leaves Watchvane. The provider may collect data under its own privacy policy. The hosting provider processes ordinary website requests. Submitted TV and movie searches go directly to TVmaze or Wikidata; the selected service receives your search query and IP address. Schedule requests send the selected date and country to TVmaze. Search and schedule results are cached only in memory. Optional TV recommendations rank current results on your device using preferences you select for that search and existing saved-title exclusions. No preferences, saved library or favorites are transmitted.</p>
+      <p>Opening a streaming website leaves Watchvane. The provider may collect data under its own privacy policy. The hosting provider processes ordinary website requests. Submitted TV and movie searches go directly to TVmaze or Wikidata; the selected service receives your search query and IP address. Schedule requests send the selected date and country to TVmaze. Search and schedule results are cached only in memory. Optional TV recommendations rank current results on your device using preferences you select for that search or explicitly saved in Settings, and existing saved-title exclusions. No preferences, saved library or favorites are transmitted.</p>
       <p>Watchvane does not provide streaming content, bypass DRM or verify subscription eligibility. Cross-device sync is not included.</p>
       <a href="#home">Return to platforms</a>
     </section>
@@ -186,7 +196,7 @@
     <form id="reset-form" class="dialog-content">
       <p class="eyebrow">PRIVACY CONTROL</p>
       <h2 id="reset-title">Clear all personal data?</h2>
-      <p id="reset-warning">This permanently deletes your local favorites, library and activity. Your exported backups are not deleted. Type DELETE to confirm.</p>
+      <p id="reset-warning">This permanently deletes your local favorites, library, activity and discovery preferences. Your exported backups are not deleted. Type DELETE to confirm.</p>
       <label>Confirmation<input id="reset-confirmation" autocomplete="off" spellcheck="false" required maxlength="6"></label>
       <p id="reset-error" class="notice" role="alert" hidden></p>
       <div class="dialog-actions">

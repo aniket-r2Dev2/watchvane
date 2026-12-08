@@ -131,3 +131,15 @@ test("rejects finite dates outside the JavaScript Date range before import or ex
   activity.events[0].date = -1e20;
   assert.throws(() => parseLibraryBackup(JSON.stringify(activity)), /invalid/i);
 });
+
+test("optional preferences round-trip and restore only into absent local record",()=>{
+  const prefs={genres:["Drama"],languages:["English"]};
+  const backup=parseLibraryBackup(createLibraryBackup([],[],new Set(),prefs));
+  assert.deepEqual(backup.preferences,prefs);
+  assert.deepEqual(previewLibraryImport(backup,[],[]).newPreferences,prefs);
+  assert.equal(previewLibraryImport(backup,[],[],new Set(),{genres:[],languages:[]}).newPreferences,null);
+  assert.equal(parseLibraryBackup(createLibraryBackup([],[])).preferences,null);
+  const malformed=JSON.parse(createLibraryBackup([],[]));
+  malformed.webExtension.discoveryPreferences={genres:["Drama","drama"],languages:[]};
+  assert.throws(()=>parseLibraryBackup(JSON.stringify(malformed)),/Duplicate/);
+});

@@ -138,3 +138,9 @@ dialog::backdrop { background: rgb(0 0 0 / 48%); }
 .recommend-controls button { min-height: 44px; border: 1px solid var(--wv-border); border-radius: 9px; }
 .recommend-controls button[aria-pressed="true"] { border-color: var(--wv-accent); color: var(--wv-accent); font-weight: 600; }
 .recommend-reason { color: var(--wv-muted); font-size: 13px; overflow-wrap: anywhere; }
+
+.preference-form { display: grid; gap: 12px; margin-top: 12px; }
+.preference-form input { width: 100%; min-height: 44px; }
+.preference-form button { justify-self: start; }
+.saved-preference-choice { display: flex; flex-direction: row; align-items: center; gap: 10px; min-height: 44px; }
+.saved-preference-choice input { width: 20px; height: 20px; min-height: 0; }

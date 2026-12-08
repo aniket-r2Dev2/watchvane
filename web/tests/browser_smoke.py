@@ -242,12 +242,20 @@ try:
                     page.set_viewport_size({"width": width, "height": 900})
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (engine, scheme, width)
                     expect(page.get_by_role("button", name="Clear all personal data")).to_be_visible()
+                page.get_by_label("Saved genres").fill("Drama, Comedy")
+                page.get_by_label("Saved languages").fill("English")
+                page.get_by_role("button", name="Save discovery preferences").click()
+                expect(page.locator("#settings-status")).to_contain_text("preferences saved")
+                page.reload()
+                expect(page.get_by_label("Saved genres")).to_have_value("Drama, Comedy")
+                expect(page.get_by_label("Saved languages")).to_have_value("English")
                 with page.expect_download() as settings_download:
                     page.get_by_role("button", name="Export personal data").click()
                 exported = json.loads(Path(settings_download.value.path()).read_text())
                 assert len(exported["items"]) == 2
                 assert exported["events"] == []
                 assert len(exported["webExtension"]["favoritePlatformIDs"]) == 1
+                assert exported["webExtension"]["discoveryPreferences"] == {"genres": ["Drama", "Comedy"], "languages": ["English"]}
 
                 # Cancel is non-destructive. Incorrect confirmation cannot submit.
                 page.get_by_role("button", name="Clear all personal data").click()
@@ -267,7 +275,7 @@ try:
                 page.evaluate("""() => {
                   const original = IDBObjectStore.prototype.clear;
                   IDBObjectStore.prototype.clear = function () {
-                    if (this.name === 'libraryItems') throw new Error('Injected clear failure');
+                    if (this.name === 'preferences') throw new Error('Injected clear failure');
                     return original.call(this);
                   };
                   window.restoreClearForTest = () => { IDBObjectStore.prototype.clear = original; };
@@ -288,11 +296,14 @@ try:
 
                 # Confirm deletion, reload, and verify that the bundled directory remains intact.
                 page.get_by_role("link", name="Settings", exact=True).click()
+                expect(page.get_by_label("Saved genres")).to_have_value("Drama, Comedy")
                 page.get_by_role("button", name="Clear all personal data").click()
                 page.get_by_label("Confirmation", exact=True).fill("DELETE")
                 page.get_by_role("button", name="Delete personal data").click()
                 expect(page.locator("#settings-status")).to_contain_text("have been deleted")
                 page.reload()
+                expect(page.get_by_label("Saved genres")).to_have_value("")
+                expect(page.get_by_label("Saved languages")).to_have_value("")
                 page.get_by_role("link", name="My library", exact=True).click()
                 for stat in ("watchlist", "watched", "bookmarks", "activity"):
                     expect(page.locator("#stat-" + stat)).to_have_text("0")
@@ -368,6 +379,7 @@ try:
                 page.get_by_role("button", name="Search shows").click()
                 expect(page.locator(".show-card h3")).to_have_text(["Example Show", "Example Comedy"])
                 assert len(discovery_requests) == 2
+                expect(page.get_by_role("checkbox", name="Use saved discovery preferences")).to_be_disabled()
                 expect(page.get_by_role("button", name="Personalize results")).to_have_attribute("aria-pressed", "false")
                 expect(page.get_by_role("combobox", name="Preferred genre")).to_have_value("")
                 expect(page.get_by_role("combobox", name="Preferred language")).to_have_value("")
@@ -415,6 +427,24 @@ try:
                 expect(page.locator("#stat-watchlist")).to_have_text("3")
                 page.reload()
                 expect(page.locator(".library-card").filter(has_text="Schedule Show")).to_be_visible()
+                # A preferences-only backup can be restored, without changing library data.
+                prefs_only = {"schemaVersion": 1, "items": [], "events": [], "webExtension": {"schemaVersion": 1, "favoritePlatformIDs": [], "discoveryPreferences": {"genres": ["Comedy"], "languages": ["French"]}}}
+                page.locator("#backup-file").set_input_files({"name": "prefs.json", "mimeType": "application/json", "buffer": json.dumps(prefs_only).encode()})
+                expect(page.locator("#import-summary")).to_contain_text("Saved discovery preferences will be restored")
+                page.locator("#confirm-import").click()
+                expect(page.locator("#library-status")).to_contain_text("Discovery preferences restored")
+                expect(page.locator("#stat-watchlist")).to_have_text("3")
+                page.get_by_role("link", name="Settings", exact=True).click()
+                expect(page.get_by_label("Saved genres")).to_have_value("Comedy")
+                page.get_by_role("link", name="Discover", exact=True).click()
+                page.get_by_label("Show name").fill("Example")
+                page.get_by_role("button", name="Search shows").click()
+                expect(page.locator(".show-card")).to_have_count(2)
+                page.get_by_role("checkbox", name="Use saved discovery preferences").check()
+                page.get_by_role("button", name="Personalize results").click()
+                expect(page.locator(".show-card h3")).to_have_text("Example Comedy")
+                expect(page.locator(".recommend-reason")).to_contain_text("Genre: Comedy")
+                assert len(discovery_requests) == 3
 
                 assert not errors, errors
                 assert not outside, outside
@@ -439,7 +469,7 @@ try:
                 context.close()
                 print(f"{engine} {scheme}: responsive directory, library, backup, privacy and persistence passed")
 
-            # Verify the version 1 favorites store survives the IndexedDB v2 upgrade.
+            # Verify the version 1 favorites store survives the IndexedDB v3 upgrade.
             legacy = browser.new_context()
             seed = legacy.new_page()
             seed.goto(origin + "/favicon.svg")

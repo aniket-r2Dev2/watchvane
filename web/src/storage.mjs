@@ -1,7 +1,10 @@
 import { previewLibraryImport, validateLibraryFields } from "./library.mjs";
+import { validatePreferences } from "./preferences.mjs";
 
 const DB_NAME = "watchvane-web";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
+const PREFERENCES = "preferences";
+const DISCOVERY_KEY = "discovery";
 const FAVORITES = "favorites";
 const ITEMS = "libraryItems";
 const EVENTS = "libraryEvents";
@@ -17,6 +20,7 @@ export function openWatchvaneDB(indexedDB = globalThis.indexedDB) {
       if (!db.objectStoreNames.contains(FAVORITES)) db.createObjectStore(FAVORITES);
       if (!db.objectStoreNames.contains(ITEMS)) db.createObjectStore(ITEMS, { keyPath: "id" });
       if (!db.objectStoreNames.contains(EVENTS)) db.createObjectStore(EVENTS, { keyPath: "id" });
+      if (!db.objectStoreNames.contains(PREFERENCES)) db.createObjectStore(PREFERENCES);
     };
     request.onerror = () => reject(request.error ?? new Error("Could not open local storage"));
     request.onblocked = () => { abandoned = true; reject(new Error("Close other Watchvane tabs and reload to update local storage.")); };
@@ -78,19 +82,28 @@ export function readLibrary(db) {
     } catch (error) { reject(error); }
   });
 }
+export function savePreferences(db, preferences) {
+  const clean = validatePreferences(preferences);
+  return transaction(db, [PREFERENCES], "readwrite", tx => {
+    tx.objectStore(PREFERENCES).put(clean, DISCOVERY_KEY);
+    return clean;
+  });
+}
 // One read transaction provides a consistent snapshot, including cross-tab writes.
 export function readPersonalData(db) {
-  return transaction(db, [FAVORITES, ITEMS, EVENTS], "readonly", (tx, setResult) => {
+  return transaction(db, [FAVORITES, ITEMS, EVENTS, PREFERENCES], "readonly", (tx, setResult, fail) => {
     const favorites = tx.objectStore(FAVORITES).getAllKeys();
     const items = tx.objectStore(ITEMS).getAll();
     const events = tx.objectStore(EVENTS).getAll();
-    let remaining = 3;
+    const prefs = tx.objectStore(PREFERENCES).get(DISCOVERY_KEY);
+    let remaining = 4;
     const done = () => {
-      if (--remaining === 0) setResult({
-        favorites: new Set(favorites.result.filter((key) => typeof key === "string")),
-        items: items.result, events: events.result
-      });
+      if (--remaining !== 0) return;
+      try { setResult({ favorites: new Set(favorites.result.filter(key => typeof key === "string")),
+        items: items.result, events: events.result, preferences: prefs.result === undefined ? null : validatePreferences(prefs.result) }); }
+      catch (error) { fail(error); }
     };
+    prefs.onsuccess = done;
     favorites.onsuccess = done;
     items.onsuccess = done;
     events.onsuccess = done;
@@ -100,8 +113,8 @@ export function readPersonalData(db) {
 // Clear only Watchvane's current personal-data stores in one transaction.
 // Other sites, exported files, the catalogue and native data are not affected.
 export function clearPersonalData(db) {
-  return transaction(db, [FAVORITES, ITEMS, EVENTS], "readwrite", (tx) => {
-    for (const name of [FAVORITES, ITEMS, EVENTS]) tx.objectStore(name).clear();
+  return transaction(db, [FAVORITES, ITEMS, EVENTS, PREFERENCES], "readwrite", (tx) => {
+    for (const name of [FAVORITES, ITEMS, EVENTS, PREFERENCES]) tx.objectStore(name).clear();
   });
 }
 export function addLibraryItem(db, fields, now = Date.now()) {
@@ -203,26 +216,28 @@ export function importLibraryBackup(db, backup) {
     let failure;
     let result;
     try {
-      tx = db.transaction([ITEMS, EVENTS, FAVORITES], "readwrite");
+      tx = db.transaction([ITEMS, EVENTS, FAVORITES, PREFERENCES], "readwrite");
       tx.oncomplete = () => resolve(result);
       tx.onabort = () => reject(failure ?? tx.error ?? new Error("The backup could not be restored."));
       tx.onerror = () => { failure ??= tx.error ?? new Error("The backup could not be restored."); };
       const itemRequest = tx.objectStore(ITEMS).getAll();
       const eventRequest = tx.objectStore(EVENTS).getAll();
       const favoriteRequest = tx.objectStore(FAVORITES).getAllKeys();
-      let remaining = 3;
+      const preferenceRequest = tx.objectStore(PREFERENCES).get(DISCOVERY_KEY);
+      let remaining = 4;
       const apply = () => {
         if (--remaining !== 0) return;
         try {
           const existingFavorites = new Set(favoriteRequest.result.filter((key) => typeof key === "string"));
-          const plan = previewLibraryImport(backup, itemRequest.result, eventRequest.result, existingFavorites);
+          const plan = previewLibraryImport(backup, itemRequest.result, eventRequest.result, existingFavorites, preferenceRequest.result ?? null);
           const itemStore = tx.objectStore(ITEMS);
           const eventStore = tx.objectStore(EVENTS);
           const favoriteStore = tx.objectStore(FAVORITES);
           for (const item of plan.newItems) itemStore.add(item);
           for (const event of plan.newEvents) eventStore.add(event);
           for (const id of plan.newFavorites) favoriteStore.put(true, id);
-          result = { items: plan.newItems.length, events: plan.newEvents.length, favorites: plan.newFavorites.length };
+          if (plan.newPreferences !== null) tx.objectStore(PREFERENCES).put(plan.newPreferences, DISCOVERY_KEY);
+          result = { items: plan.newItems.length, events: plan.newEvents.length, favorites: plan.newFavorites.length, preferences: plan.newPreferences !== null };
         } catch (error) {
           failure = error;
           tx.abort();
@@ -231,6 +246,7 @@ export function importLibraryBackup(db, backup) {
       itemRequest.onsuccess = apply;
       eventRequest.onsuccess = apply;
       favoriteRequest.onsuccess = apply;
+      preferenceRequest.onsuccess = apply;
     } catch (error) { reject(error); }
   });
 }

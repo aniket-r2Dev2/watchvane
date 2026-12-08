@@ -1,3 +1,4 @@
+import { validatePreferences } from "./preferences.mjs";
 const MAX_BACKUP_BYTES = 8 * 1024 * 1024;
 const MAX_ITEMS = 10000;
 const MAX_EVENTS = 50000;
@@ -93,13 +94,14 @@ export function parseLibraryBackup(text) {
     eventIDs.add(id);
     return { id, itemID, action: raw.action, date: fromNativeDate(raw.date) };
   });
-  let favoritePlatformIDs = [];
+  let favoritePlatformIDs = [], preferences = null;
   if (source.webExtension !== undefined) {
     const extension = source.webExtension;
     if (!isRecord(extension) || extension.schemaVersion !== 1 ||
         !Array.isArray(extension.favoritePlatformIDs) || extension.favoritePlatformIDs.length > MAX_FAVORITES) {
       throw new Error("This backup contains an unsupported Watchvane web extension.");
     }
+    if (Object.hasOwn(extension, "discoveryPreferences")) preferences = validatePreferences(extension.discoveryPreferences);
     const seen = new Set();
     favoritePlatformIDs = extension.favoritePlatformIDs.map((id) => {
       if (typeof id !== "string" || !UUID.test(id) || seen.has(id.toLowerCase())) {
@@ -109,10 +111,10 @@ export function parseLibraryBackup(text) {
       return id.toLowerCase();
     });
   }
-  return { schemaVersion: 1, items, events, favoritePlatformIDs };
+  return { schemaVersion: 1, items, events, favoritePlatformIDs, preferences };
 }
 
-export function createLibraryBackup(items, events, favorites = new Set()) {
+export function createLibraryBackup(items, events, favorites = new Set(), preferences = null) {
   const backup = {
     schemaVersion: 1,
     items: [...items].sort((a, b) => a.createdAt - b.createdAt).map((item) => {
@@ -132,7 +134,7 @@ export function createLibraryBackup(items, events, favorites = new Set()) {
       return { id: event.id.toLowerCase(), itemID: event.itemID.toLowerCase(),
         action: event.action, date: toNativeDate(event.date) };
     }),
-    webExtension: { schemaVersion: 1, favoritePlatformIDs: [...favorites].sort() }
+    webExtension: { schemaVersion: 1, favoritePlatformIDs: [...favorites].sort(), ...(preferences === null ? {} : { discoveryPreferences: validatePreferences(preferences) }) }
   };
   const text = JSON.stringify(backup, null, 2);
   if (new TextEncoder().encode(text).byteLength > MAX_BACKUP_BYTES) {
@@ -142,7 +144,7 @@ export function createLibraryBackup(items, events, favorites = new Set()) {
   return text;
 }
 
-export function previewLibraryImport(backup, existingItems, existingEvents, existingFavorites = new Set()) {
+export function previewLibraryImport(backup, existingItems, existingEvents, existingFavorites = new Set(), existingPreferences = null) {
   const existingIDs = new Set(existingItems.map((item) => item.id.toLowerCase()));
   const newItems = backup.items.filter((item) => !existingIDs.has(item.id));
   const newIDs = new Set(newItems.map((item) => item.id));
@@ -150,7 +152,8 @@ export function previewLibraryImport(backup, existingItems, existingEvents, exis
   const newEvents = backup.events.filter((event) => newIDs.has(event.itemID) &&
     !existingEventIDs.has(event.id));
   const newFavorites = backup.favoritePlatformIDs.filter((id) => !existingFavorites.has(id));
-  return { newItems, newEvents, newFavorites };
+  const newPreferences = existingPreferences === null && backup.preferences != null ? validatePreferences(backup.preferences) : null;
+  return { newItems, newEvents, newFavorites, newPreferences };
 }
 
 export const MAX_LIBRARY_BACKUP_BYTES = MAX_BACKUP_BYTES;

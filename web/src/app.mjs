@@ -2,12 +2,13 @@ import { displayText, filterPlatforms, validateCatalogue } from "./catalogue.mjs
 import { createShowSearch, filterShows } from "./discovery.mjs";
 import { createMovieSearch } from "./movies.mjs";
 import { rankShows } from "./recommendations.mjs";
+import { parsePreferenceFields } from "./preferences.mjs";
 import { COUNTRIES, localDate, createScheduleSearch } from "./schedule.mjs";
 import { createLibraryBackup, parseLibraryBackup, previewLibraryImport } from "./library.mjs";
 import {
   addDiscoveredMovie, addDiscoveredShow, addLibraryItem, clearLibraryHistory, clearPersonalData, deleteLibraryItem, importLibraryBackup,
   openWatchvaneDB, readFavorites, readLibrary, readPersonalData, recordLinkRequest, setFavorite,
-  toggleWatched, updateLibraryItem
+  toggleWatched, updateLibraryItem, savePreferences
 } from "./storage.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -35,6 +36,7 @@ let saving = false;
 const searchShows = createShowSearch();
 let showResults = [], showController = null, showSaving = false;
 let personalized = false;
+let savedPreferences = null, preferencesSaving = false;
 const searchMovies = createMovieSearch();
 let movieResults = [], movieController = null, movieSaving = false;
 const loadSchedule = createScheduleSearch();
@@ -288,7 +290,7 @@ async function exportBackup(statusRoute = "library") {
   if (!db) return;
   try {
     const data = await readPersonalData(db);
-    const text = createLibraryBackup(data.items, data.events, data.favorites);
+    const text = createLibraryBackup(data.items, data.events, data.favorites, data.preferences);
     const blob = new Blob([text], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -312,12 +314,12 @@ async function previewBackup(file) {
     if (file.size > 8 * 1024 * 1024) throw new Error("This backup exceeds the supported 8 MiB size.");
     const backup = parseLibraryBackup(await file.text());
     const current = await readPersonalData(db);
-    const preview = previewLibraryImport(backup, current.items, current.events, current.favorites);
+    const preview = previewLibraryImport(backup, current.items, current.events, current.favorites, current.preferences);
     pendingBackup = backup;
     els["import-summary"].textContent =
       preview.newItems.length + " new entries, " + preview.newEvents.length + " activity entries and " +
-      preview.newFavorites.length + " provider favorites will be added. Existing data will not be overwritten.";
-    els["confirm-import"].disabled = !preview.newItems.length && !preview.newFavorites.length;
+      preview.newFavorites.length + " provider favorites will be added." + (preview.newPreferences !== null ? " Saved discovery preferences will be restored." : "") + " Existing data will not be overwritten.";
+    els["confirm-import"].disabled = !preview.newItems.length && !preview.newFavorites.length && preview.newPreferences === null;
     els["import-dialog"].showModal();
   } catch (error) {
     notice("library-error", error.message);
@@ -328,10 +330,13 @@ async function applyBackup() {
   els["confirm-import"].disabled = true;
   try {
     const result = await importLibraryBackup(db, pendingBackup);
-    favorites = await readFavorites(db);
+    const current = await readPersonalData(db);
+    favorites = current.favorites;
+    savedPreferences = current.preferences;
+    syncPreferenceFields();
     await refreshLibrary();
     notice("library-status", "Restored " + result.items + " entries, " + result.events +
-      " activity entries and " + result.favorites + " provider favorites.");
+      " activity entries and " + result.favorites + " provider favorites." + (result.preferences ? " Discovery preferences restored." : ""));
     notice("library-error", "");
     pendingBackup = null;
     els["import-dialog"].close();
@@ -350,9 +355,28 @@ async function clearHistory() {
   } catch (error) { notice("library-error", error.message); }
 }
 
+function syncPreferenceFields() {
+  $("pref-genres").value = (savedPreferences?.genres ?? []).join(", ");
+  $("pref-languages").value = (savedPreferences?.languages ?? []).join(", ");
+}
+async function submitPreferences(event) {
+  event.preventDefault();
+  if (!db || saving || preferencesSaving) return;
+  preferencesSaving = true;
+  renderSettings();
+  try {
+    const clean = parsePreferenceFields($("pref-genres").value, $("pref-languages").value);
+    savedPreferences = await savePreferences(db, clean);
+    syncPreferenceFields();
+    notice("settings-status", "Discovery preferences saved on this device.");
+    notice("settings-error", "");
+  } catch (error) { notice("settings-error", error.message); }
+  finally { preferencesSaving = false; renderSettings(); }
+}
 function renderSettings() {
+  for (const id of ["pref-genres", "pref-languages", "pref-save"]) $(id).disabled = !db || saving || preferencesSaving;
   $("settings-export").disabled = !db || saving;
-  $("reset-data").disabled = !db || saving;
+  $("reset-data").disabled = !db || saving || preferencesSaving;
 }
 async function describeStorage() {
   if (!db) {
@@ -396,6 +420,8 @@ async function resetPersonalData(event) {
     favorites = new Set();
     libraryItems = [];
     libraryEvents = [];
+    savedPreferences = null;
+    syncPreferenceFields();
     resetRecommendations();
     pendingBackup = null;
     editingID = null;
@@ -403,7 +429,7 @@ async function resetPersonalData(event) {
     for (const id of ["search", "category", "region", "library-search", "backup-file"]) els[id].value = "";
     for (const id of ["library-status", "library-error", "storage-status", "settings-error"]) notice(id, "");
     els["reset-dialog"].close();
-    notice("settings-status", "Your local favorites, library and activity have been deleted.");
+    notice("settings-status", "Your local favorites, library, activity and preferences have been deleted.");
     await describeStorage();
   } catch {
     notice("reset-error", committed
@@ -422,6 +448,7 @@ async function resetPersonalData(event) {
 
 function resetRecommendations() {
   personalized = false;
+  $("recommend-saved").checked = false;
   $("recommend-toggle").setAttribute("aria-pressed", "false");
   $("recommend-genre").replaceChildren(option("", "No preference"));
   $("recommend-language").replaceChildren(option("", "No preference"));
@@ -442,8 +469,12 @@ function resetDiscovery() {
 }
 function renderDiscovery() {
   const filtered = filterShows(showResults, $("show-genre").value, $("show-language").value);
-  const preferences = { genres: [$("recommend-genre").value], languages: [$("recommend-language").value] };
-  const hasPreference = Boolean(preferences.genres[0] || preferences.languages[0]);
+  const useSaved = $("recommend-saved").checked;
+  const preferences = useSaved ? (savedPreferences ?? { genres: [], languages: [] }) : { genres: [$("recommend-genre").value].filter(Boolean), languages: [$("recommend-language").value].filter(Boolean) };
+  const hasPreference = preferences.genres.length > 0 || preferences.languages.length > 0;
+  $("recommend-saved").disabled = !savedPreferences || !(savedPreferences.genres.length || savedPreferences.languages.length);
+  $("recommend-genre").disabled = useSaved;
+  $("recommend-language").disabled = useSaved;
   const ranked = personalized ? rankShows(filtered, preferences, libraryItems) : [];
   const visible = personalized ? ranked.map(item => item.show) : filtered;
   const reasons = new Map(ranked.map(item => [item.show.id, item.reasons]));
@@ -672,6 +703,8 @@ async function init() {
   $("movie-form").addEventListener("submit", submitMovieSearch);
   $("show-genre").addEventListener("change", renderDiscovery);
   $("show-language").addEventListener("change", renderDiscovery);
+  $("recommend-saved").addEventListener("change", renderDiscovery);
+  $("preferences-form").addEventListener("submit", submitPreferences);
   $("recommend-genre").addEventListener("change", renderDiscovery);
   $("recommend-language").addEventListener("change", renderDiscovery);
   $("recommend-toggle").addEventListener("click", () => {
@@ -725,6 +758,8 @@ async function init() {
     favorites = storage.value.data.favorites;
     libraryItems = storage.value.data.items;
     libraryEvents = storage.value.data.events;
+    savedPreferences = storage.value.data.preferences;
+    syncPreferenceFields();
   } else {
     notice("storage-status", "Local favorites and library are unavailable in this browser. You can still browse platforms.");
     notice("library-status", "Local storage is unavailable. Library actions are disabled.");

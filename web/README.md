@@ -26,7 +26,7 @@ This increment does not yet export native custom platforms or native preferences
 
 ## Settings and privacy controls
 
-Settings provides advisory browser-origin quota and persistence information when supported, an export of the current favorites/library/activity from one consistent read transaction, and an explicit typed-confirmation reset. The reset clears all three current personal-data stores atomically, with rollback on failure. Close other Watchvane tabs before resetting, as they may retain stale state or write again. Exported files, other origins, provider websites and the native app are unaffected. No storage persistence permission is requested automatically. Custom platforms and native preferences are not yet included.
+Settings provides advisory browser-origin quota and persistence information when supported, an export of the current favorites/library/activity from one consistent read transaction, and an explicit typed-confirmation reset. The reset clears all four current personal-data stores atomically, with rollback on failure. Close other Watchvane tabs before resetting, as they may retain stale state or write again. Exported files, other origins, provider websites and the native app are unaffected. No storage persistence permission is requested automatically. Custom platforms and native preference interoperability are not yet included.
 
 ## TV discovery
 
@@ -42,7 +42,7 @@ Anonymous Wikidata Action API search checks up to 15 English-language candidates
 
 ## Local TV recommendations
 
-Discover can optionally rank the current filtered TVmaze search results by a preferred genre and language. Matching genres score 3 each and a matching language scores 2, consistent with native ranking; ties preserve source order. Saved and watched shows are excluded by canonical TVmaze source link, duplicate IDs are removed, and each result explains its matches. Ratings are not treated as popularity, no preferences are inferred from activity, and no additional request is made. Select preferences for the current search only; leaving Discover, submitting a new search or clearing personal data resets them. This is not global trending or a movie recommender. Persistent preferences and interoperability remain a separate M4 increment.
+Discover can optionally rank the current filtered TVmaze search results by a preferred genre and language. Matching genres score 3 each and a matching language scores 2, consistent with native ranking; ties preserve source order. Saved and watched shows are excluded by canonical TVmaze source link, duplicate IDs are removed, and each result explains its matches. Ratings are not treated as popularity, no preferences are inferred from activity, and no additional request is made. Select preferences for the current search only; leaving Discover, submitting a new search or clearing personal data resets them. This is not global trending or a movie recommender. Settings can explicitly save up to 20 genre and language names per category. IndexedDB v3 adds a preferences store without rewriting older records. Saved preferences are optional defaults selected per search, included in atomic backup/reset, and imported only if no local preference record exists (even an explicitly empty record is preserved). The optional webExtension.discoveryPreferences field is backward-compatible with prior web and native library-only backups. Native preference import/export and custom platforms remain separate increments.
 
 ## Privacy and security
 
