@@ -121,3 +121,12 @@ dialog::backdrop { background: rgb(0 0 0 / 48%); }
 .discovery-form button { min-height: 46px; }
 .show-card button { min-height: 44px; border: 1px solid var(--wv-border); border-radius: 9px; background: var(--wv-surface); cursor: pointer; }
 .show-card button:disabled { opacity: .65; cursor: not-allowed; }
+
+.schedule-form { align-items: flex-end; margin: 20px 0; }
+.schedule-form label { flex: 1 1 180px; }
+.schedule-form select, .schedule-form input { max-width: 100%; }
+.schedule-form button { min-height: 46px; }
+.schedule-card p { overflow-wrap: anywhere; }
+.schedule-card button { min-height: 44px; border: 1px solid var(--wv-border); border-radius: 9px; background: var(--wv-surface); cursor: pointer; }
+.schedule-card button:disabled { opacity: .65; cursor: not-allowed; }
+#schedule-more { margin-top: 16px; }

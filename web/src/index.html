@@ -21,6 +21,7 @@
       <nav aria-label="Main navigation">
         <a href="#home" data-route="home">Home</a>
         <a href="#discovery" data-route="discovery">Discover</a>
+        <a href="#schedule" data-route="schedule">Schedules</a>
         <a href="#library" data-route="library">My library</a>
         <a href="#favorites" data-route="favorites">Favorites</a>
         <a href="#settings" data-route="settings">Settings</a>
@@ -77,6 +78,23 @@
       <p id="movie-status" role="status" class="notice status-notice">Search for a movie to get started.</p>
       <div id="movie-results" class="platform-grid"></div>
       <p class="fine-print">Structured metadata from <a href="https://www.wikidata.org/" target="_blank" rel="noopener noreferrer">Wikidata</a>, licensed under <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer">CC0</a>. Only directly classified films among the first 15 English search matches are shown. Results are cached in memory.</p>
+    </section>
+
+    <section id="schedule" aria-labelledby="schedule-title" hidden>
+      <div class="intro"><p class="eyebrow">TV SCHEDULES</p><h1 id="schedule-title">What is on?</h1>
+      <p>Browse listed television and streaming episode releases by date. Save shows to your private library.</p></div>
+      <form id="schedule-form" class="schedule-form library-actions" aria-label="Load television schedule">
+        <label><span id="schedule-date-label">Schedule date</span><input type="date" id="schedule-date" aria-labelledby="schedule-date-label" min="1900-01-01" max="2100-12-31" required></label>
+        <label><span id="schedule-mode-label">Schedule type</span><select id="schedule-mode" aria-labelledby="schedule-mode-label"><option value="country">Country TV and local streaming</option><option value="local">Local streaming only</option><option value="global">Global streaming</option></select></label>
+        <label><span id="schedule-country-label">Country</span><select id="schedule-country" aria-labelledby="schedule-country-label"></select></label>
+        <button id="schedule-submit" class="primary-button" type="submit">Load schedule</button>
+      </form>
+      <p class="fine-print">Dates follow the source listings; local times may fall on a different calendar day. Global releases have no listed exact time. Listings do not establish regional access, subscriptions or playback availability. Only the submitted date and country selection are sent to TVmaze, along with your IP address.</p>
+      <p id="schedule-status" class="notice status-notice" role="status">Choose a date and load a schedule.</p>
+      <p id="schedule-count" role="status"></p>
+      <div id="schedule-results" class="platform-grid"></div>
+      <div class="library-actions"><button id="schedule-more" type="button" hidden>Show more episodes</button></div>
+      <p class="fine-print">TV metadata from <a href="https://www.tvmaze.com/" target="_blank" rel="noopener noreferrer">TVmaze</a>, licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>. Results are normalized, cached in memory and may lag source updates.</p>
     </section>
 
     <section id="library" aria-labelledby="library-title" hidden>
@@ -146,7 +164,7 @@
       <h1 id="privacy-title">Your data, your device.</h1>
       <p>Watchvane does not require an account, collect analytics or upload your favorites, library or activity. These are stored in IndexedDB in this browser and may be removed by your browser or when you clear site data.</p>
       <p>Use Export JSON to keep a private backup, and Import backup to restore it on another device. Settings also lets you export or clear all current web personal data. Backups contain your saved titles, links and activity. Keep exported files somewhere private.</p>
-      <p>Opening a streaming website leaves Watchvane. The provider may collect data under its own privacy policy. The hosting provider processes ordinary website requests. Submitted TV and movie searches go directly to TVmaze or Wikidata; the selected service receives your search query and IP address. Search results are cached only in memory. No saved library or favorites are transmitted.</p>
+      <p>Opening a streaming website leaves Watchvane. The provider may collect data under its own privacy policy. The hosting provider processes ordinary website requests. Submitted TV and movie searches go directly to TVmaze or Wikidata; the selected service receives your search query and IP address. Schedule requests send the selected date and country to TVmaze. Search and schedule results are cached only in memory. No saved library or favorites are transmitted.</p>
       <p>Watchvane does not provide streaming content, bypass DRM or verify subscription eligibility. Cross-device sync is not included.</p>
       <a href="#home">Return to platforms</a>
     </section>

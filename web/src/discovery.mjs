@@ -29,7 +29,7 @@ export function parseShows(raw) {
 export function filterShows(shows, genre = "", language = "") {
   return shows.filter(s => (!genre || s.genres.includes(genre)) && (!language || s.language === language));
 }
-async function readBounded(response) {
+export async function readBounded(response, maxBytes = MAX_BYTES) {
   const reader = response.body?.getReader();
   if (!reader) throw new Error("TVmaze response is unavailable.");
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -39,7 +39,7 @@ async function readBounded(response) {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > MAX_BYTES) throw new Error("TVmaze response is too large.");
+      if (bytes > maxBytes) throw new Error("TVmaze response is too large.");
       text += decoder.decode(value, { stream: true });
     }
     return JSON.parse(text + decoder.decode());
