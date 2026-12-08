@@ -113,15 +113,23 @@ export function addLibraryItem(db, fields, now = Date.now()) {
   });
 }
 // The read and add share a write transaction, so concurrent tabs cannot duplicate a source link.
+export function addDiscoveredMovie(db, fields, now = Date.now()) {
+  const clean = validateLibraryFields(fields);
+  if (clean.kind !== "movie" || !/^https:\/\/www\.wikidata\.org\/wiki\/Q[1-9][0-9]{0,15}$/.test(clean.link ?? "")) throw new Error("Invalid Wikidata source.");
+  return addDiscoveredItem(db, clean, now);
+}
 export function addDiscoveredShow(db, fields, now = Date.now()) {
   const clean = validateLibraryFields(fields);
   if (clean.kind !== "show" || !/^https:\/\/www\.tvmaze\.com\/shows\/[1-9]\d*$/.test(clean.link ?? "")) throw new Error("Invalid TVmaze source.");
+  return addDiscoveredItem(db, clean, now);
+}
+function addDiscoveredItem(db, clean, now) {
   return transaction(db, [ITEMS], "readwrite", (tx, setResult, fail) => {
     const store = tx.objectStore(ITEMS);
     const request = store.getAll();
     request.onsuccess = () => {
       try {
-        const existing = request.result.find(item => item.kind === "show" && item.link === clean.link);
+        const existing = request.result.find(item => item.kind === clean.kind && item.link === clean.link);
         if (existing) { setResult(existing); return; }
         const item = { id: newID(), ...clean, createdAt: now, watchedAt: null };
         store.add(item);

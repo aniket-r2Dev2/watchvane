@@ -30,11 +30,15 @@ Settings provides advisory browser-origin quota and persistence information when
 
 ## TV discovery
 
-Search TVmaze explicitly from Discover. The browser sends only the submitted query to the keyless HTTPS API, with credentials omitted, no referrer and redirects rejected. Results are normalized, bounded, cached in memory for five minutes and filtered locally. Metadata links and attribution identify TVmaze as the source; adapted metadata remains CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). See https://www.tvmaze.com/api for documented CORS, license and rate limits. No images or HTML summaries are loaded. Metadata does not verify playback or regional availability. Saving uses the existing local library format, with source-link deduplication in a single IndexedDB write transaction. Movie search and schedules remain separate increments.
+Search TVmaze explicitly from Discover. The browser sends only the submitted query to the keyless HTTPS API, with credentials omitted, no referrer and redirects rejected. Results are normalized, bounded, cached in memory for five minutes and filtered locally. Metadata links and attribution identify TVmaze as the source; adapted metadata remains CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). See https://www.tvmaze.com/api for documented CORS, license and rate limits. No images or HTML summaries are loaded. Metadata does not verify playback or regional availability. Saving uses the existing local library format, with source-link deduplication in a single IndexedDB write transaction. TV schedules remain separate.
+
+## Movie discovery
+
+Anonymous Wikidata Action API search checks up to 15 English-language candidates for direct, non-deprecated film classification. Validated source links, CC0 metadata, bounded requests, memory-only cache and atomic local deduplication are used. See https://www.wikidata.org/wiki/Wikidata:Licensing and https://www.mediawiki.org/wiki/API:Cross-site_requests. Metadata is not streaming availability. Automated live checks retain maxlag=5 and retry only maxlag/readonly responses, with at most three retries across both request stages, growing delays of 10, 30 and 60 seconds, server Retry-After minimums where exposed, and a total sleep budget of 120 seconds. Interactive requests, HTTP failures and rate limits are not retried. The live check still fails on exhaustion or invalid results; no mocked response can satisfy it.
 
 ## Privacy and security
 
-No library data or favorites are sent to Watchvane servers. No account, analytics, tracking or remote fonts are used. Explicit TV searches send the query and IP address directly to TVmaze; saved data is not transmitted. Opening a saved link leaves Watchvane and is recorded locally as a request to open, not evidence of playback. Provider sites apply their own privacy policies. Browser storage can be cleared or evicted, so export backups regularly.
+No library data or favorites are sent to Watchvane servers. No account, analytics, tracking or remote fonts are used. Explicit TV and movie searches send the query and IP address directly to TVmaze or Wikidata; saved data is not transmitted. Opening a saved link leaves Watchvane and is recorded locally as a request to open, not evidence of playback. Provider sites apply their own privacy policies. Browser storage can be cleared or evicted, so export backups regularly.
 
 ## Validation
 
