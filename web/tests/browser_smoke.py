@@ -104,9 +104,9 @@ try:
                 page.get_by_role("button", name="Favorite Netflix").click()
                 expect(page.get_by_role("button", name="Favorite Netflix")).to_have_attribute("aria-pressed", "true")
                 page.get_by_role("searchbox").first.fill("")
-                page.get_by_label("Category").select_option("Sports")
+                page.locator("#directory").get_by_label("Category").select_option("Sports")
                 expect(page.locator(".platform-card")).to_have_count(2)
-                page.get_by_label("Region").select_option("IN")
+                page.locator("#directory").get_by_label("Region").select_option("IN")
                 expect(page.locator(".platform-card")).to_have_count(2)
                 page.get_by_role("searchbox").first.fill("no such platform")
                 expect(page.locator(".platform-card")).to_have_count(0)
@@ -116,8 +116,8 @@ try:
                 expect(page.locator("#library")).to_be_hidden()
                 page.get_by_role("link", name="Home", exact=True).click()
                 page.get_by_role("searchbox").first.fill("")
-                page.get_by_label("Category").select_option("")
-                page.get_by_label("Region").select_option("")
+                page.locator("#directory").get_by_label("Category").select_option("")
+                page.locator("#directory").get_by_label("Region").select_option("")
 
                 # Create and exercise the local personal library.
                 page.get_by_role("link", name="My library", exact=True).click()
