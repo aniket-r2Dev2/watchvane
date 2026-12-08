@@ -60,6 +60,16 @@
       </form>
       <div class="filters"><label><span id="show-genre-label">Genre</span><select id="show-genre" aria-labelledby="show-genre-label"><option value="">All genres</option></select></label>
         <label><span id="show-language-label">Language</span><select id="show-language" aria-labelledby="show-language-label"><option value="">All languages</option></select></label></div>
+      <section id="recommend-panel" class="settings-card recommend-panel" aria-labelledby="recommend-title" hidden>
+        <h2 id="recommend-title">For you</h2>
+        <p class="fine-print">Personalize this search using explicit preferences. Only matching, unsaved shows are ranked; your saved and watched titles are excluded by source link. Preferences reset on a new search or when leaving Discover. No extra requests are made.</p>
+        <div class="library-actions recommend-controls">
+          <label><span id="recommend-genre-label">Preferred genre</span><select id="recommend-genre" aria-labelledby="recommend-genre-label"><option value="">No preference</option></select></label>
+          <label><span id="recommend-language-label">Preferred language</span><select id="recommend-language" aria-labelledby="recommend-language-label"><option value="">No preference</option></select></label>
+          <button id="recommend-toggle" type="button" class="quiet-button" aria-pressed="false">Personalize results</button>
+        </div>
+        <p id="recommend-status" class="fine-print" role="status"></p>
+      </section>
       <p id="show-status" role="status" class="notice status-notice">Search for a TV show to get started.</p>
       <p id="show-count" role="status"></p>
       <div id="show-results" class="platform-grid"></div>
@@ -164,7 +174,7 @@
       <h1 id="privacy-title">Your data, your device.</h1>
       <p>Watchvane does not require an account, collect analytics or upload your favorites, library or activity. These are stored in IndexedDB in this browser and may be removed by your browser or when you clear site data.</p>
       <p>Use Export JSON to keep a private backup, and Import backup to restore it on another device. Settings also lets you export or clear all current web personal data. Backups contain your saved titles, links and activity. Keep exported files somewhere private.</p>
-      <p>Opening a streaming website leaves Watchvane. The provider may collect data under its own privacy policy. The hosting provider processes ordinary website requests. Submitted TV and movie searches go directly to TVmaze or Wikidata; the selected service receives your search query and IP address. Schedule requests send the selected date and country to TVmaze. Search and schedule results are cached only in memory. No saved library or favorites are transmitted.</p>
+      <p>Opening a streaming website leaves Watchvane. The provider may collect data under its own privacy policy. The hosting provider processes ordinary website requests. Submitted TV and movie searches go directly to TVmaze or Wikidata; the selected service receives your search query and IP address. Schedule requests send the selected date and country to TVmaze. Search and schedule results are cached only in memory. Optional TV recommendations rank current results on your device using preferences you select for that search and existing saved-title exclusions. No preferences, saved library or favorites are transmitted.</p>
       <p>Watchvane does not provide streaming content, bypass DRM or verify subscription eligibility. Cross-device sync is not included.</p>
       <a href="#home">Return to platforms</a>
     </section>
