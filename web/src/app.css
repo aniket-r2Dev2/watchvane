@@ -144,3 +144,9 @@ dialog::backdrop { background: rgb(0 0 0 / 48%); }
 .preference-form button { justify-self: start; }
 .saved-preference-choice { display: flex; flex-direction: row; align-items: center; gap: 10px; min-height: 44px; }
 .saved-preference-choice input { width: 20px; height: 20px; min-height: 0; }
+
+.custom-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.custom-card h3, .custom-card p { overflow-wrap: anywhere; margin: 0; }
+#custom-count { margin: 24px 0 12px; }
+#custom-form select { min-height: 44px; width: 100%; }
+.custom-card .library-actions button, #custom-form button { min-height: 44px; }

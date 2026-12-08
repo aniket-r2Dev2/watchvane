@@ -10,7 +10,7 @@ const cataloguePath = path.join(root, "StreamHub", "platforms.json");
 const data = await readFile(cataloguePath);
 if (data.length > 128 * 1024) throw new Error("Catalogue exceeds size limit");
 const entries = validateCatalogue(JSON.parse(data));
-const sources = ["index.html", "app.css", "app.mjs", "catalogue.mjs", "library.mjs", "storage.mjs", "discovery.mjs", "movies.mjs", "schedule.mjs", "recommendations.mjs", "preferences.mjs", "_headers"];
+const sources = ["index.html", "app.css", "app.mjs", "catalogue.mjs", "library.mjs", "storage.mjs", "discovery.mjs", "movies.mjs", "schedule.mjs", "recommendations.mjs", "preferences.mjs", "custom-platforms.mjs", "_headers"];
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 for (const name of sources) await copyFile(path.join(src, name), path.join(out, name));
