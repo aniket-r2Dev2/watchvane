@@ -30,7 +30,11 @@ Settings provides advisory browser-origin quota and persistence information when
 
 ## TV discovery
 
-Search TVmaze explicitly from Discover. The browser sends only the submitted query to the keyless HTTPS API, with credentials omitted, no referrer and redirects rejected. Results are normalized, bounded, cached in memory for five minutes and filtered locally. Metadata links and attribution identify TVmaze as the source; adapted metadata remains CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). See https://www.tvmaze.com/api for documented CORS, license and rate limits. No images or HTML summaries are loaded. Metadata does not verify playback or regional availability. Saving uses the existing local library format, with source-link deduplication in a single IndexedDB write transaction. TV schedules remain separate.
+Search TVmaze explicitly from Discover. The browser sends only the submitted query to the keyless HTTPS API, with credentials omitted, no referrer and redirects rejected. Results are normalized, bounded, cached in memory for five minutes and filtered locally. Metadata links and attribution identify TVmaze as the source; adapted metadata remains CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). See https://www.tvmaze.com/api for documented CORS, license and rate limits. No images or HTML summaries are loaded. Metadata does not verify playback or regional availability. Saving uses the existing local library format, with source-link deduplication in a single IndexedDB write transaction. 
+
+## Television schedules
+
+Explicit date selection loads TVmaze country TV and local streaming, local streaming only, or global streaming using the documented /schedule and /schedule/web endpoints. Ten supported countries are selectable; global requests use an explicitly empty country parameter. Date labels follow the listing date, which can differ from local device time; global releases never display synthetic timestamps. Responses are bounded to 4 MiB, normalized, cached in memory for five minutes, and rendered in batches of 40. Show saves reuse the existing atomic deduplication path. Schedules are metadata, not a regional availability or streaming entitlement check. No full-schedule endpoint, additional backend, or new CSP origin is required.
 
 ## Movie discovery
 
@@ -38,7 +42,7 @@ Anonymous Wikidata Action API search checks up to 15 English-language candidates
 
 ## Privacy and security
 
-No library data or favorites are sent to Watchvane servers. No account, analytics, tracking or remote fonts are used. Explicit TV and movie searches send the query and IP address directly to TVmaze or Wikidata; saved data is not transmitted. Opening a saved link leaves Watchvane and is recorded locally as a request to open, not evidence of playback. Provider sites apply their own privacy policies. Browser storage can be cleared or evicted, so export backups regularly.
+No library data or favorites are sent to Watchvane servers. No account, analytics, tracking or remote fonts are used. Explicit TV and movie searches send the query and IP address directly to TVmaze or Wikidata; schedule requests send the selected date and country to TVmaze; saved data is not transmitted. Opening a saved link leaves Watchvane and is recorded locally as a request to open, not evidence of playback. Provider sites apply their own privacy policies. Browser storage can be cleared or evicted, so export backups regularly.
 
 ## Validation
 

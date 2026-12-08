@@ -1,6 +1,7 @@
 import { displayText, filterPlatforms, validateCatalogue } from "./catalogue.mjs";
 import { createShowSearch, filterShows } from "./discovery.mjs";
 import { createMovieSearch } from "./movies.mjs";
+import { COUNTRIES, localDate, createScheduleSearch } from "./schedule.mjs";
 import { createLibraryBackup, parseLibraryBackup, previewLibraryImport } from "./library.mjs";
 import {
   addDiscoveredMovie, addDiscoveredShow, addLibraryItem, clearLibraryHistory, clearPersonalData, deleteLibraryItem, importLibraryBackup,
@@ -34,6 +35,8 @@ const searchShows = createShowSearch();
 let showResults = [], showController = null, showSaving = false;
 const searchMovies = createMovieSearch();
 let movieResults = [], movieController = null, movieSaving = false;
+const loadSchedule = createScheduleSearch();
+let scheduleRows = [], scheduleController = null, scheduleSaving = false, scheduleLimit = 40;
 
 function notice(id, message) {
   els[id].textContent = message;
@@ -529,14 +532,75 @@ async function submitMovieSearch(event) {
   } catch (error) { if (movieController === controller && route === "movies") $("movie-status").textContent = error.message; }
   finally { if (movieController === controller) { movieController = null; $("movie-submit").disabled = false; } }
 }
+function resetSchedule() {
+  scheduleController?.abort();
+  scheduleController = null;
+  scheduleRows = []; scheduleLimit = 40;
+  $("schedule-results").replaceChildren();
+  $("schedule-count").textContent = "";
+  $("schedule-more").hidden = true;
+  $("schedule-submit").disabled = false;
+  $("schedule-status").textContent = "Choose a date and load a schedule.";
+}
+function renderSchedule() {
+  const fragment = document.createDocumentFragment();
+  for (const episode of scheduleRows.slice(0, scheduleLimit)) {
+    const card = document.createElement("article");
+    card.className = "platform-card schedule-card";
+    const time = episode.stamp === null ? episode.airdate + " · Time not listed" :
+      new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(episode.stamp)) + " · Local time";
+    const numbering = [episode.season === null ? "" : "Season " + episode.season, episode.number === null ? "" : "Episode " + episode.number].filter(Boolean).join(" · ");
+    const link = textNode("a", "View show on TVmaze", "open-link");
+    link.href = episode.link; link.target = "_blank"; link.rel = "noopener noreferrer";
+    const saved = libraryItems.some(item => item.kind === "show" && item.link === episode.link);
+    const button = makeButton(saved ? "Saved to library" : "Save to library", "quiet-button", async () => {
+      if (!db || saving || scheduleSaving) return;
+      scheduleSaving = true; renderSchedule();
+      try {
+        await addDiscoveredShow(db, { title: episode.title, kind: "show", link: episode.link });
+        await refreshLibrary();
+        if (route === "schedule" && scheduleRows.includes(episode)) $("schedule-status").textContent = "Saved show to your private library.";
+      } catch {
+        if (route === "schedule" && scheduleRows.includes(episode)) $("schedule-status").textContent = "Could not save this show. Try again.";
+      } finally { scheduleSaving = false; renderSchedule(); }
+    });
+    button.disabled = !db || saving || scheduleSaving || saved;
+    card.append(textNode("h3", episode.title), textNode("p", episode.episode), textNode("p", [numbering, episode.provider, time].filter(Boolean).join(" · "), "metadata"), link, button);
+    fragment.append(card);
+  }
+  $("schedule-results").replaceChildren(fragment);
+  $("schedule-more").hidden = scheduleLimit >= scheduleRows.length;
+  $("schedule-count").textContent = scheduleRows.length ? "Showing " + Math.min(scheduleLimit, scheduleRows.length) + " of " + scheduleRows.length + " episodes" : "";
+}
+async function submitSchedule(event) {
+  event.preventDefault();
+  if (scheduleController) return;
+  const controller = new AbortController();
+  scheduleController = controller;
+  const params = { date: $("schedule-date").value, mode: $("schedule-mode").value, country: $("schedule-country").value };
+  scheduleRows = []; scheduleLimit = 40; renderSchedule();
+  $("schedule-submit").disabled = true;
+  $("schedule-status").textContent = "Loading TVmaze schedule...";
+  try {
+    const result = await loadSchedule(params, controller.signal);
+    if (scheduleController !== controller || route !== "schedule") return;
+    scheduleRows = result.episodes;
+    $("schedule-status").textContent = (scheduleRows.length ? "Schedule for " + params.date + ". " : "No listed episodes for " + params.date + ". ") + "Metadata fetched " + dateLabel(result.fetchedAt) + ".";
+    renderSchedule();
+  } catch (error) {
+    if (scheduleController === controller && route === "schedule") $("schedule-status").textContent = error.message;
+  } finally { if (scheduleController === controller) { scheduleController = null; $("schedule-submit").disabled = false; } }
+}
 function navigate() {
   const hash = location.hash.slice(1);
   const previousRoute = route;
-  route = ["library", "favorites", "privacy", "settings", "discovery", "movies"].includes(hash) ? hash : "home";
+  route = ["library", "favorites", "privacy", "settings", "discovery", "movies", "schedule"].includes(hash) ? hash : "home";
   if (previousRoute === "discovery" && route !== "discovery") resetDiscovery();
   if (previousRoute === "movies" && route !== "movies") resetMovies();
   $("discovery").hidden = route !== "discovery";
   $("movies").hidden = route !== "movies";
+  if (previousRoute === "schedule" && route !== "schedule") resetSchedule();
+  $("schedule").hidden = route !== "schedule";
   for (const link of document.querySelectorAll("[data-route]")) {
     if (link.dataset.route === (route === "movies" ? "discovery" : route)) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -554,7 +618,7 @@ function navigate() {
     els["page-description"].textContent = "Explore official streaming platforms and keep your favorites close.";
     els["results-title"].textContent = "Platforms";
   }
-  document.title = route === "movies" ? "Watchvane | Discover movies" : route === "discovery" ? "Watchvane | Discover TV" : route === "settings" ? "Watchvane | Settings" : route === "privacy" ? "Watchvane | Privacy" :
+  document.title = route === "schedule" ? "Watchvane | TV schedules" : route === "movies" ? "Watchvane | Discover movies" : route === "discovery" ? "Watchvane | Discover TV" : route === "settings" ? "Watchvane | Settings" : route === "privacy" ? "Watchvane | Privacy" :
     route === "library" ? "Watchvane | My library" :
       route === "favorites" ? "Watchvane | Favorites" : "Watchvane | Your entertainment";
   renderDirectory();
@@ -564,6 +628,13 @@ function navigate() {
 }
 
 async function init() {
+  $("schedule-date").value = localDate();
+  const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
+  for (const country of COUNTRIES) $("schedule-country").append(option(country, countryNames.of(country)));
+  $("schedule-country").value = "IN";
+  $("schedule-mode").addEventListener("change", () => { $("schedule-country").disabled = $("schedule-mode").value === "global"; });
+  $("schedule-form").addEventListener("submit", submitSchedule);
+  $("schedule-more").addEventListener("click", () => { scheduleLimit += 40; renderSchedule(); });
   navigate();
   window.addEventListener("hashchange", navigate);
   $("show-form").addEventListener("submit", submitShowSearch);
@@ -632,6 +703,7 @@ async function init() {
     els.count.textContent = "Catalogue unavailable";
   }
   loaded = true;
+  renderSchedule();
   renderMovies();
   renderDiscovery();
   renderDirectory();

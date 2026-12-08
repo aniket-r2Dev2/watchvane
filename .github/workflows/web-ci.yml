@@ -43,6 +43,8 @@ jobs:
         run: python3 web/tests/live_tv_discovery.py
       - name: Live Wikidata browser contract
         run: python3 web/tests/live_movie_discovery.py
+      - name: Live TVmaze schedule contract
+        run: python3 web/tests/live_schedule.py
       - name: Upload tested static build and screenshots
         uses: actions/upload-artifact@v4
         with:

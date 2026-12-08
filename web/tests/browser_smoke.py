@@ -27,7 +27,7 @@ try:
             for scheme in ("light", "dark"):
                 context = browser.new_context(color_scheme=scheme, viewport={"width": 1440, "height": 900})
                 page = context.new_page()
-                errors, outside, intentional_external, discovery_requests, movie_requests = [], [], [], [], []
+                errors, outside, intentional_external, discovery_requests, movie_requests, schedule_requests = [], [], [], [], [], []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
                 def intercept(route):
@@ -40,6 +40,17 @@ try:
                             {"show": {"id": 12, "name": "Example Show", "language": "English", "genres": ["Drama"], "premiered": "2020-01-01"}},
                             {"show": {"id": 13, "name": "Example Comedy", "language": "French", "genres": ["Comedy"]}},
                         ], headers={"Access-Control-Allow-Origin": "*"})
+                    elif url.startswith("https://api.tvmaze.com/schedule"):
+                        params = parse_qs(urlparse(url).query, keep_blank_values=True)
+                        schedule_requests.append((urlparse(url).path, params))
+                        assert params["date"] == ["2024-02-29"]
+                        show = {"id": 12, "name": "Example Show", "network": {"name": "Example TV"}}
+                        second = {"id": 25, "name": "Schedule Show", "webChannel": {"name": "Example Stream"}}
+                        episode = {"id": 51, "name": "Pilot", "season": 1, "number": 1, "airdate": "2024-02-29", "airtime": "21:00", "airstamp": "2024-02-29T21:00:00+05:30"}
+                        if urlparse(url).path == "/schedule":
+                            route.fulfill(json=[dict(episode, show=show), dict(episode, id=52, show=second)], headers={"Access-Control-Allow-Origin": "*"})
+                        else:
+                            route.fulfill(json=[dict(episode, _embedded={"show": second})], headers={"Access-Control-Allow-Origin": "*"})
                     elif url.startswith("https://www.wikidata.org/w/api.php?"):
                         params = parse_qs(urlparse(url).query)
                         headers = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Api-User-Agent"}
@@ -354,6 +365,31 @@ try:
                 page.reload()
                 expect(page.locator(".library-card").filter(has_text="Example Film")).to_be_visible()
                 assert len(movie_requests) == 2
+                assert not schedule_requests
+                page.get_by_role("link", name="Schedules", exact=True).click()
+                expect(page.get_by_role("heading", name="What is on?")).to_be_visible()
+                assert not schedule_requests
+                for width in (320, 375, 768, 1024, 1440):
+                    page.set_viewport_size({"width": width, "height": 900})
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (engine, scheme, width)
+                page.locator("#schedule-date").fill("2024-02-29")
+                page.get_by_role("combobox", name="Country", exact=True).select_option("GB")
+                page.get_by_role("button", name="Load schedule").click()
+                expect(page.locator(".schedule-card")).to_have_count(2)
+                expect(page.locator(".schedule-card").filter(has_text="Example Show").get_by_role("button", name="Saved to library")).to_be_disabled()
+                page.locator(".schedule-card").filter(has_text="Schedule Show").get_by_role("button", name="Save to library").click()
+                expect(page.locator(".schedule-card").filter(has_text="Schedule Show").get_by_role("button", name="Saved to library")).to_be_disabled()
+                page.get_by_role("combobox", name="Schedule type").select_option("global")
+                expect(page.get_by_role("combobox", name="Country", exact=True)).to_be_disabled()
+                page.wait_for_timeout(1100)
+                page.get_by_role("button", name="Load schedule").click()
+                expect(page.locator(".schedule-card")).to_have_count(1)
+                expect(page.locator(".schedule-card")).to_contain_text("Time not listed")
+                assert schedule_requests == [("/schedule", {"date": ["2024-02-29"], "country": ["GB"]}), ("/schedule/web", {"date": ["2024-02-29"], "country": [""]})]
+                page.get_by_role("link", name="My library", exact=True).click()
+                expect(page.locator("#stat-watchlist")).to_have_text("3")
+                page.reload()
+                expect(page.locator(".library-card").filter(has_text="Schedule Show")).to_be_visible()
 
                 assert not errors, errors
                 assert not outside, outside
