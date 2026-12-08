@@ -16,6 +16,6 @@ test("rejects duplicate IDs and canonical URLs and enforces collection size",()=
 });
 test("additive import preserves local IDs and URL collisions",()=>{
   const other={...row,id:"22222222-2222-4222-8222-222222222222",url:"https://other.example.com/"};
-  assert.deepEqual(planCustomImport([row,other],[{...row,name:"Edited locally"}]),[other]);
+  assert.deepEqual(planCustomImport([row,other],[{...row,name:"Edited locally"}]),[{...other,name:"My Stream"}]);
   assert.deepEqual(planCustomImport([{...other,url:row.url}],[row]),[]);
 });
