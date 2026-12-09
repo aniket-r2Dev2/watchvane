@@ -19,7 +19,7 @@ const els = Object.fromEntries([
   "library-toolbar", "library-empty", "stat-watchlist", "stat-watched", "stat-bookmarks", "stat-activity",
   "entry-dialog", "entry-form", "entry-title", "entry-kind", "entry-link", "entry-error",
   "entry-dialog-title", "backup-file", "import-dialog", "import-summary", "import-error", "confirm-import",
-  "settings-status", "settings-error", "storage-details", "reset-dialog", "reset-confirmation", "reset-error", "confirm-reset"
+  "custom-status", "custom-error", "settings-status", "settings-error", "storage-details", "reset-dialog", "reset-confirmation", "reset-error", "confirm-reset"
 ].map((id) => [id, $(id)]));
 
 let platforms = [];
