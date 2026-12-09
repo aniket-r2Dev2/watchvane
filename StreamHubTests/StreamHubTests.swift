@@ -134,3 +134,44 @@ struct CatalogueTests {
         #expect(manager.exportCustom()?.contains("Imported") == true)
     }
 }
+
+struct CustomPlatformExchangeTests {
+    @Test func webShortcutImportPreservesIDCategoryAndExistingData() throws {
+        let suite = "CustomPlatformExchangeTests." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let manager = PlatformManager(defaults: defaults)
+        let existing = try #require(manager.addCustomPlatform(name: "Existing", url: "example.net"))
+        let web = #"{"schemaVersion":1,"items":[],"events":[],"webExtension":{"schemaVersion":1,"favoritePlatformIDs":[],"customPlatforms":[{"id":"11111111-1111-4111-8111-111111111111","name":" Web stream ","url":"https://stream.example.com","category":"Sports"}]}}"#
+        #expect(try manager.importPortableCustom(web) == 1)
+        #expect(try manager.importPortableCustom(web) == 0)
+        let restored = PlatformManager(defaults: defaults)
+        #expect(restored.platforms.contains(existing))
+        let row = try #require(restored.platforms.first { $0.exchangeCategory == "Sports" })
+        #expect(row.id == UUID(uuidString: "11111111-1111-4111-8111-111111111111"))
+        #expect(row.name == "Web stream")
+        #expect(row.url == "https://stream.example.com/")
+        let exported = try CustomPlatformExchange.decode(restored.exportPortableCustom())
+        #expect(exported.count == 2)
+        #expect(exported.contains { $0.id == row.id && $0.category == "Sports" })
+        #expect(exported.contains { $0.id == existing.id && $0.category == "Movies & TV" })
+        #expect(restored.exportCustom() != nil)
+    }
+
+    @Test func strictPortableURLsAndAtomicInvalidImport() throws {
+        let suite = "CustomPlatformExchangeInvalid." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let manager = PlatformManager(defaults: defaults)
+        let original = try #require(manager.addCustomPlatform(name: "Native only", url: "https://example.org/?x=1"))
+        #expect(throws: CustomPlatformExchange.Invalid.self) { try manager.exportPortableCustom() }
+        for value in ["http://example.com", "https://user:pass@example.com", "https://127.0.0.1",
+                      "https://example.com:8443", "https://example.com/?token=x", "https://example.com/#part",
+                      "https://example.com/a/../b", "https://example.com/a%20b"] {
+            #expect(CustomPlatformExchange.canonicalURL(value) == nil)
+        }
+        let bad = #"{"schemaVersion":1,"webExtension":{"schemaVersion":1,"customPlatforms":[{"id":"11111111-1111-4111-8111-111111111111","name":"A","url":"https://example.com/","category":"Live"},{"id":"22222222-2222-4222-8222-222222222222","name":"B","url":"https://example.com","category":"Live"}]}}"#
+        #expect(throws: CustomPlatformExchange.Invalid.self) { try manager.importPortableCustom(bad) }
+        #expect(PlatformManager(defaults: defaults).platforms.filter(\.isCustom) == [original])
+    }
+}

@@ -155,3 +155,15 @@ test("custom platform backup is optional and additive",()=>{
   malformed.webExtension.customPlatforms=[{...row,url:"https://example.com/?token=secret"}];
   assert.throws(()=>parseLibraryBackup(JSON.stringify(malformed)),/HTTPS/);
 });
+
+test("native portable shortcut envelope restores only custom platforms",()=>{
+  const fixture='{"schemaVersion":1,"items":[],"events":[],"webExtension":{"schemaVersion":1,"favoritePlatformIDs":[],"customPlatforms":[{"id":"11111111-1111-4111-8111-111111111111","name":"Native stream","url":"https://stream.example.com/","category":"Sports"}]}}';
+  const backup=parseLibraryBackup(fixture);
+  const plan=previewLibraryImport(backup,[],[]);
+  assert.equal(plan.newCustomPlatforms.length,1);
+  assert.equal(plan.newCustomPlatforms[0].category,"Sports");
+  assert.deepEqual(plan.newItems,[]);
+  assert.deepEqual(plan.newEvents,[]);
+  assert.deepEqual(plan.newFavorites,[]);
+  assert.equal(plan.newPreferences,null);
+});
