@@ -6,7 +6,8 @@ final class StreamHubUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--offline-ui-tests"]
         app.launch()
-        let privacy = app.buttons["native-privacy"]
+        // AppKit exposes a toolbar wrapper and nested button with the same identifier.
+        let privacy = app.windows["main"].toolbars.buttons.matching(identifier: "native-privacy").firstMatch
         XCTAssertTrue(privacy.waitForExistence(timeout: 10))
         privacy.click()
         let select = app.buttons["privacy-select-library"]
