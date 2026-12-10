@@ -93,7 +93,7 @@ The separate **Live integration checks** workflow exercises the actual Swift HTT
 
 ## Privacy and limitations
 
-Watchvane stores custom platforms and WebKit website data on your Mac. Providers may collect data according to their own policies. Only HTTPS navigation is supported; older custom HTTP entries must be removed and added again with HTTPS. Some embedded login flows and DRM playback may not work; browser fallback is always available for valid platforms. Subscription costs are separate from Watchvane.
+Watchvane stores custom platforms and WebKit website data on your Mac. The native toolbar Privacy sheet provides separately confirmed deletion of recent platforms, discovery preferences, library activity, the entire personal library, platform collection settings and embedded WebKit website data. Each action requires the exact word DELETE; library activity deletion preserves watched status and saved titles. Library deletion saves both tables together, while other categories have independent storage and are not a single atomic reset. Embedded views are closed before clearing the app's WebKit store; this may sign you out. Export library and custom platform backups first. External browser data, the web app, exported files, provider-side records, the official catalogue and appearance settings are not erased. WebKit's completion callback reports completion, not forensic erasure. Providers may collect data according to their own policies. Only HTTPS navigation is supported; older custom HTTP entries must be removed and added again with HTTPS. Some embedded login flows and DRM playback may not work; browser fallback is always available for valid platforms. Subscription costs are separate from Watchvane.
 
 ## Contributing
 

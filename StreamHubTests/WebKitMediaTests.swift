@@ -5,6 +5,32 @@ import XCTest
 
 final class WebKitMediaTests: XCTestCase {
     @MainActor
+    func testWebsiteDataClearUsesOnlyInjectedStore() async throws {
+        let store = WKWebsiteDataStore.nonPersistent()
+        let other = WKWebsiteDataStore.nonPersistent()
+        let cookie = try XCTUnwrap(HTTPCookie(properties: [
+            .domain: "example.org", .path: "/", .name: "privacy-test", .value: "local"
+        ]))
+        for target in [store, other] {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                target.httpCookieStore.setCookie(cookie) { continuation.resume() }
+            }
+        }
+        func cookies(_ target: WKWebsiteDataStore) async -> [HTTPCookie] {
+            await withCheckedContinuation { continuation in
+                target.httpCookieStore.getAllCookies { continuation.resume(returning: $0) }
+            }
+        }
+        let before = await cookies(store)
+        XCTAssertTrue(before.contains { $0.name == "privacy-test" })
+        await WebView.clearWebsiteData(store: store)
+        let after = await cookies(store)
+        let untouched = await cookies(other)
+        XCTAssertFalse(after.contains { $0.name == "privacy-test" })
+        XCTAssertTrue(untouched.contains { $0.name == "privacy-test" })
+    }
+
+    @MainActor
     func testNativeConfigurationAndLocalVideoDecoding() async throws {
         let configuration = WebView.makeConfiguration()
         XCTAssertTrue(configuration.websiteDataStore.isPersistent)
