@@ -16,6 +16,9 @@ struct ContentView: View {
     @State private var showImport = false
     @State private var importText = ""
     @State private var importError = false
+    @State private var portableImport = false
+    @State private var portableMessage: String?
+    @State private var showPortableMessage = false
     @State private var visibility: NavigationSplitViewVisibility = .all
 
     private var selected: StreamingPlatform? {
@@ -123,7 +126,25 @@ struct ContentView: View {
                                 NSPasteboard.general.setString(json, forType: .string)
                             }
                         }
-                        Button("Import custom platforms…") { importText = ""; importError = false; showImport = true }
+                        Button("Import custom platforms…") { importText = ""; importError = false; portableImport = false; showImport = true }
+                        Button("Copy web-compatible custom platforms") {
+                            do {
+                                let json = try manager.exportPortableCustom()
+                                NSPasteboard.general.clearContents()
+                                guard NSPasteboard.general.setString(json, forType: .string) else {
+                                    portableMessage = "Could not copy custom platforms."
+                                    showPortableMessage = true
+                                    return
+                                }
+                                portableMessage = "Portable shortcuts copied. Save the JSON privately and import it from My library on the web."
+                            } catch {
+                                portableMessage = error.localizedDescription + " Use the native JSON export for incompatible shortcuts."
+                            }
+                            showPortableMessage = true
+                        }
+                        Button("Import web-compatible custom platforms…") {
+                            importText = ""; importError = false; portableMessage = nil; portableImport = true; showImport = true
+                        }
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
                 Text(manager.refreshFailed ? "Offline · saved catalogue" : manager.lastRefresh.map { "Updated " + $0.formatted(date: .abbreviated, time: .omitted) } ?? "Bundled catalogue")
@@ -151,7 +172,7 @@ struct ContentView: View {
                 }
             } else if let platform = selected {
                 if let url = PlatformURL.validated(platform.url) {
-                    if !platform.isCustom, manager.entry(for: platform.id)?.playbackMode == "browser" {
+                    if platform.exchangeCategory != nil || (!platform.isCustom && manager.entry(for: platform.id)?.playbackMode == "browser") {
                         VStack(spacing: 14) {
                             Image(systemName: platform.icon).font(.largeTitle)
                             Text(platform.name.uiDisplay).font(.title)
@@ -188,6 +209,7 @@ struct ContentView: View {
                 .accessibilityIdentifier("native-privacy")
             }
             ToolbarItem(placement: .primaryAction) {
+
                 Menu {
                     Picker("Appearance", selection: $appearance) {
                         ForEach(Appearance.allCases) { option in Text(option.title).tag(option) }
@@ -221,20 +243,33 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showImport) {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Import custom platforms").font(.headline)
-                Text("Paste JSON exported from Watchvane. Existing platforms are kept.").font(.caption)
+                Text(portableImport ? "Import web-compatible platforms" : "Import custom platforms").font(.headline)
+                Text(portableImport ? "Paste a web backup. Only portable shortcuts are imported. Existing IDs and URLs are kept; other backup data is ignored." : "Paste JSON exported from Watchvane. Existing platforms are kept.").font(.caption)
                 TextEditor(text: $importText).frame(minHeight: 160).border(Color.secondary)
-                if importError { Text("Invalid platform JSON. No changes were made.").foregroundStyle(.red) }
+                if importError { Text(portableImport ? (portableMessage ?? "Invalid platform JSON. No changes were made.") : "Invalid platform JSON. No changes were made.").foregroundStyle(.red) }
                 HStack {
                     Button("Cancel") { showImport = false }
                     Spacer()
                     Button("Import") {
-                        do { try manager.importCustom(importText); showImport = false }
-                        catch { importError = true }
+                        do {
+                            if portableImport {
+                                _ = try manager.importPortableCustom(importText)
+                            } else {
+                                try manager.importCustom(importText)
+                            }
+                            importText = ""
+                            showImport = false
+                        } catch {
+                            portableMessage = error.localizedDescription
+                            importError = true
+                        }
                     }
                 }
             }.padding(20).frame(width: 460)
         }
+        .alert("Custom platforms", isPresented: $showPortableMessage) {
+            Button("OK", role: .cancel) { }
+        } message: { Text(portableMessage ?? "") }
         .task {
             guard !ProcessInfo.processInfo.arguments.contains("--offline-ui-tests") else { return }
             while !Task.isCancelled {

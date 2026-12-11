@@ -166,3 +166,15 @@ test("native preference-only exchange envelope restores without importing librar
   assert.deepEqual(plan.newFavorites,[]);
   assert.equal(previewLibraryImport(backup,[],[],new Set(),{genres:[],languages:[]}).newPreferences,null);
 });
+
+test("native portable shortcut envelope restores only custom platforms",()=>{
+  const fixture='{"schemaVersion":1,"items":[],"events":[],"webExtension":{"schemaVersion":1,"favoritePlatformIDs":[],"customPlatforms":[{"id":"11111111-1111-4111-8111-111111111111","name":"Native stream","url":"https://stream.example.com/","category":"Sports"}]}}';
+  const backup=parseLibraryBackup(fixture);
+  const plan=previewLibraryImport(backup,[],[]);
+  assert.equal(plan.newCustomPlatforms.length,1);
+  assert.equal(plan.newCustomPlatforms[0].category,"Sports");
+  assert.deepEqual(plan.newItems,[]);
+  assert.deepEqual(plan.newEvents,[]);
+  assert.deepEqual(plan.newFavorites,[]);
+  assert.equal(plan.newPreferences,null);
+});
