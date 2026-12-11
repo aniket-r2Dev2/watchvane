@@ -147,3 +147,23 @@ import Testing
         #expect(try context.fetchCount(FetchDescriptor<LibraryEvent>()) == 1)
     }
 }
+
+@MainActor struct LibraryPrivacyResetTests {
+    @Test func clearAllRemovesItemsAndEventsAndIsIdempotent() throws {
+        let container = try LibraryPersistence.makeContainer(inMemory: true)
+        let context = container.mainContext
+        let movie = try LibraryRepository.add(title: "Private title", kind: .movie, link: nil, in: context)
+        try LibraryRepository.toggleWatched(movie, in: context)
+        let bookmark = try LibraryRepository.add(title: "Private link", kind: .bookmark, link: "https://example.org", in: context)
+        try LibraryRepository.recordLinkRequest(bookmark, in: context)
+        try LibraryRepository.clearAll(in: context)
+        try LibraryRepository.clearAll(in: context)
+        #expect(try context.fetchCount(FetchDescriptor<LibraryItem>()) == 0)
+        #expect(try context.fetchCount(FetchDescriptor<LibraryEvent>()) == 0)
+        let text = try LibraryRepository.export(in: context)
+        let backup = try JSONDecoder().decode(LibraryBackup.self, from: Data(text.utf8))
+        #expect(backup.items.isEmpty && backup.events.isEmpty)
+        let new = try LibraryRepository.add(title: "New title", kind: .show, link: nil, in: context)
+        #expect(new.title == "New title")
+    }
+}

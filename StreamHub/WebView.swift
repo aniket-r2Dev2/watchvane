@@ -29,6 +29,16 @@ struct WebView: NSViewRepresentable {
         return configuration
     }
 
+    // Only the app's own store. The caller must unmount active embedded
+    // views first, so pages cannot immediately recreate their storage.
+    @MainActor static func clearWebsiteData(store: WKWebsiteDataStore = .default()) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {
+                continuation.resume()
+            }
+        }
+    }
+
     func makeNSView(context: Context) -> WKWebView {
         let view = WKWebView(frame: .zero, configuration: Self.makeConfiguration())
         view.navigationDelegate = context.coordinator

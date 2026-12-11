@@ -51,3 +51,35 @@ struct DashboardTests {
         #expect(manager.search("Netflix").count == 1)
     }
 }
+
+struct NativePlatformPrivacyTests {
+    @Test func scopedResetsPreserveUnrelatedSettings() throws {
+        let suite = "NativePlatformPrivacyTests." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("dark", forKey: "streamHubAppearance")
+        defaults.set("keep", forKey: "unrelatedSetting")
+        let preferences = try JSONEncoder().encode(DiscoveryPreferences(genres: ["Drama"]))
+        defaults.set(preferences, forKey: "discoveryPreferences")
+        let manager = PlatformManager(defaults: defaults)
+        let custom = try #require(manager.addCustomPlatform(name: "Private", url: "example.org"))
+        manager.toggleFavorite(custom.id)
+        manager.recordOpened(custom.id)
+        manager.region = "IN"
+        manager.move(custom.id, by: -1)
+        manager.clearRecents()
+        #expect(manager.favorites.contains(custom.id))
+        #expect(manager.platforms.contains(custom))
+        #expect(defaults.data(forKey: "discoveryPreferences") == preferences)
+        manager.resetPlatformCollection()
+        let restored = PlatformManager(defaults: defaults)
+        #expect(restored.platforms == PlatformManager.defaultPlatforms)
+        #expect(restored.favorites.isEmpty && restored.order.isEmpty && restored.recentIDs.isEmpty)
+        #expect(restored.region == "All")
+        #expect(defaults.data(forKey: "discoveryPreferences") == preferences)
+        restored.clearDiscoveryPreferences()
+        #expect(defaults.data(forKey: "discoveryPreferences") == nil)
+        #expect(defaults.string(forKey: "streamHubAppearance") == "dark")
+        #expect(defaults.string(forKey: "unrelatedSetting") == "keep")
+    }
+}

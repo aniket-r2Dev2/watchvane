@@ -199,6 +199,16 @@ enum LibraryError: LocalizedError {
         try save(context)
     }
 
+    // Fetch both collections before mutating, then save once. On a failed
+    // save the existing rollback path restores both collections.
+    static func clearAll(in context: ModelContext) throws {
+        let items = try context.fetch(FetchDescriptor<LibraryItem>())
+        let events = try context.fetch(FetchDescriptor<LibraryEvent>())
+        for event in events { context.delete(event) }
+        for item in items { context.delete(item) }
+        try save(context)
+    }
+
     static func export(in context: ModelContext) throws -> String {
         let items = try context.fetch(FetchDescriptor<LibraryItem>(sortBy: [SortDescriptor(\.createdAt)]))
         let events = try context.fetch(FetchDescriptor<LibraryEvent>(sortBy: [SortDescriptor(\.date)]))

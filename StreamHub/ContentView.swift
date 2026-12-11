@@ -11,6 +11,7 @@ struct ContentView: View {
     @State private var selectedID: UUID?
     @AppStorage("streamHubAppearance") private var appearance: Appearance = .system
     @State private var showPalette = false
+    @State private var showPrivacy = false
     @State private var showAdd = false
     @State private var showImport = false
     @State private var importText = ""
@@ -25,6 +26,7 @@ struct ContentView: View {
     }
 
     private func open(_ id: UUID) {
+        guard !showPrivacy else { return }
         showLibrary = false
         showDiscovery = false
         showMovies = false
@@ -194,6 +196,20 @@ struct ContentView: View {
         .preferredColorScheme(appearance.scheme)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
+                Button {
+                    // Unmount embedded WebKit and library/discovery editors before deletion.
+                    selectedID = nil
+                    showLibrary = false
+                    showDiscovery = false
+                    showMovies = false
+                    showPrivacy = true
+                } label: {
+                    Label("Privacy", systemImage: "hand.raised")
+                }
+                .accessibilityIdentifier("native-privacy")
+            }
+            ToolbarItem(placement: .primaryAction) {
+
                 Menu {
                     Picker("Appearance", selection: $appearance) {
                         ForEach(Appearance.allCases) { option in Text(option.title).tag(option) }
@@ -203,18 +219,22 @@ struct ContentView: View {
             }
         }
         .onChange(of: selectedID) { _, id in
+            if showPrivacy { if id != nil { selectedID = nil }; return }
             if let id { showLibrary = false; showDiscovery = false; showMovies = false; manager.recordOpened(id) }
         }
         .onChange(of: manager.platforms) { _, platforms in
             if let id = selectedID, !platforms.contains(where: { $0.id == id }) { selectedID = nil }
         }
+        .sheet(isPresented: $showPrivacy) {
+            NativePrivacyView(manager: manager, libraryContainer: libraryContainer)
+        }
         .sheet(isPresented: $showPalette) {
             PlatformPalette(manager: manager, onOpen: open)
         }
-        .onReceive(NotificationCenter.default.publisher(for: .showPlatformPalette)) { _ in showPalette = true }
-        .onReceive(NotificationCenter.default.publisher(for: .showHome)) { _ in showLibrary = false; showDiscovery = false; showMovies = false; selectedID = nil }
-        .onReceive(NotificationCenter.default.publisher(for: .showLibrary)) { _ in selectedID = nil; showDiscovery = false; showMovies = false; showLibrary = true }
-        .onReceive(NotificationCenter.default.publisher(for: .showDiscovery)) { _ in selectedID = nil; showLibrary = false; showMovies = false; showDiscovery = true }
+        .onReceive(NotificationCenter.default.publisher(for: .showPlatformPalette)) { _ in if !showPrivacy { showPalette = true } }
+        .onReceive(NotificationCenter.default.publisher(for: .showHome)) { _ in guard !showPrivacy else { return }; showLibrary = false; showDiscovery = false; showMovies = false; selectedID = nil }
+        .onReceive(NotificationCenter.default.publisher(for: .showLibrary)) { _ in guard !showPrivacy else { return }; selectedID = nil; showDiscovery = false; showMovies = false; showLibrary = true }
+        .onReceive(NotificationCenter.default.publisher(for: .showDiscovery)) { _ in guard !showPrivacy else { return }; selectedID = nil; showLibrary = false; showMovies = false; showDiscovery = true }
         .sheet(isPresented: $showAdd) {
             AddPlatformView(manager: manager) { platform in
                 open(platform.id)
@@ -258,7 +278,147 @@ struct ContentView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .showAddPlatform)) { _ in
-            if NSApp.keyWindow?.isKeyWindow == true { showAdd = true }
+            if !showPrivacy, NSApp.keyWindow?.isKeyWindow == true { showAdd = true }
+        }
+    }
+}
+
+private enum NativePrivacyAction: String, CaseIterable, Identifiable {
+    case recent, discovery, activity, library, platforms, website
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .recent: return "Clear recent platforms"
+        case .discovery: return "Clear discovery preferences"
+        case .activity: return "Clear library activity"
+        case .library: return "Delete personal library"
+        case .platforms: return "Reset platform collection"
+        case .website: return "Clear embedded website data"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .recent: return "Removes the recent platform list. Favorites and saved titles stay."
+        case .discovery: return "Removes your saved genre and language choices."
+        case .activity: return "Removes library activity records. Saved titles and watched status stay."
+        case .library: return "Deletes all saved titles, bookmarks, watched status and library activity. Export a library backup first."
+        case .platforms: return "Removes custom platforms, favorites, custom order, recent platforms and the region filter. Export custom platforms first. The official catalogue stays."
+        case .website: return "Clears the app's embedded WebKit cookies, caches and website storage. You may be signed out. External browsers are unaffected."
+        }
+    }
+    var requiresLibrary: Bool { self == .activity || self == .library }
+}
+
+private struct NativePrivacyView: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var manager: PlatformManager
+    let libraryContainer: ModelContainer?
+    @State private var selection: NativePrivacyAction?
+    @State private var confirmation = ""
+    @State private var busy = false
+    @State private var message: String?
+    @State private var failed = false
+    private var offlineTest: Bool { ProcessInfo.processInfo.arguments.contains("--offline-ui-tests") }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Privacy and local data").font(.title2.bold())
+                .accessibilityIdentifier("privacy-heading")
+            Text("Manage data stored by Watchvane on this Mac. Each action is separate. Exported files, external browser data, the web app and provider-side records are not deleted.")
+                .font(.caption).foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(NativePrivacyAction.allCases) { action in
+                        HStack(alignment: .top, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(action.title).font(.headline)
+                                Text(action.detail).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Select") {
+                                selection = action
+                                confirmation = ""
+                                message = nil
+                            }
+                            .accessibilityLabel(action.title)
+                            .accessibilityIdentifier("privacy-select-" + action.rawValue)
+                            .disabled(busy || (action.requiresLibrary && libraryContainer == nil)
+                                      || (offlineTest && !action.requiresLibrary))
+                        }
+                        Divider()
+                    }
+                }
+            }
+            if libraryContainer == nil {
+                Text("Library unavailable. The database has not been erased.").font(.caption).foregroundStyle(.secondary)
+            }
+            if let selection {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(selection.title).font(.headline)
+                    Text("This cannot be undone. Type DELETE to confirm this action only.").font(.caption)
+                    TextField("Confirmation", text: $confirmation)
+                        .accessibilityIdentifier("privacy-confirmation")
+                        .disabled(busy)
+                    HStack {
+                        Button("Cancel action") { self.selection = nil; confirmation = "" }
+                            .disabled(busy)
+                            .accessibilityIdentifier("privacy-cancel-action")
+                        Spacer()
+                        Button("Delete selected data", role: .destructive) {
+                            Task { await perform(selection) }
+                        }
+                        .disabled(busy || confirmation != "DELETE")
+                        .accessibilityIdentifier("privacy-confirm-delete")
+                    }
+                }
+                .padding(12)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+            }
+            if let message {
+                Text(message).font(.caption).foregroundStyle(failed ? Color.red : Color.secondary)
+                    .accessibilityIdentifier("privacy-result")
+            }
+            HStack {
+                if busy { ProgressView().controlSize(.small) }
+                Spacer()
+                Button("Done") { dismiss() }
+                    .disabled(busy)
+                    .accessibilityIdentifier("privacy-done")
+            }
+        }
+        .padding(22)
+        .frame(width: 650, height: 620)
+        .interactiveDismissDisabled(busy)
+    }
+
+    @MainActor private func perform(_ action: NativePrivacyAction) async {
+        guard !busy, confirmation == "DELETE", selection == action,
+              !offlineTest || action.requiresLibrary else { return }
+        busy = true
+        failed = false
+        defer { busy = false; selection = nil; confirmation = "" }
+        do {
+            switch action {
+            case .recent:
+                manager.clearRecents()
+            case .discovery:
+                manager.clearDiscoveryPreferences()
+            case .platforms:
+                manager.resetPlatformCollection()
+            case .activity, .library:
+                guard let libraryContainer else { throw LibraryError.invalidBackup }
+                let context = libraryContainer.mainContext
+                if action == .activity { try LibraryRepository.clearHistory(in: context) }
+                else { try LibraryRepository.clearAll(in: context) }
+            case .website:
+                await WebView.clearWebsiteData()
+            }
+            message = action == .website
+                ? "WebKit website data clearing completed. Provider-side records and external browsers are unaffected."
+                : "Selected local data cleared. Other privacy categories were not changed."
+        } catch {
+            failed = true
+            message = "Could not clear the selected data. No success was reported. " + error.localizedDescription
         }
     }
 }
