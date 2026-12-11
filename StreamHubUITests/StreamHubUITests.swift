@@ -2,6 +2,36 @@ import XCTest
 
 final class StreamHubUITests: XCTestCase {
     @MainActor
+    func testPrivacyConfirmationAndCancel() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--offline-ui-tests"]
+        app.launch()
+        // AppKit exposes a toolbar wrapper and nested button with the same identifier.
+        let privacy = app.windows["main"].toolbars.buttons.matching(identifier: "native-privacy").firstMatch
+        XCTAssertTrue(privacy.waitForExistence(timeout: 10))
+        privacy.click()
+        let select = app.buttons["privacy-select-library"]
+        XCTAssertTrue(select.waitForExistence(timeout: 5))
+        select.click()
+        let confirm = app.buttons["privacy-confirm-delete"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertFalse(confirm.isEnabled)
+        let field = app.textFields["privacy-confirmation"]
+        field.click()
+        field.typeText("delete")
+        XCTAssertFalse(confirm.isEnabled)
+        field.typeKey("a", modifierFlags: .command)
+        field.typeText("DELETE")
+        XCTAssertTrue(confirm.isEnabled)
+        app.buttons["privacy-cancel-action"].click()
+        XCTAssertFalse(confirm.exists)
+        select.click()
+        XCTAssertFalse(confirm.isEnabled)
+        app.buttons["privacy-done"].click()
+        XCTAssertTrue(privacy.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testLaunchAndUpdatedPlatformCatalogue() {
         let app = XCUIApplication()
         app.launchArguments = ["--offline-ui-tests"]

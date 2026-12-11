@@ -82,6 +82,26 @@ final class PlatformManager: ObservableObject {
         defaults.removeObject(forKey: "recentPlatforms")
     }
 
+    func clearDiscoveryPreferences() {
+        defaults.removeObject(forKey: "discoveryPreferences")
+    }
+
+    // Do not clear the entire defaults domain: keep the official catalogue
+    // cache, appearance, discovery preferences and unrelated settings.
+    func resetPlatformCollection() {
+        custom = []
+        favorites = []
+        order = []
+        recentIDs = []
+        region = "All"
+        category = "All"
+        onlyFavorites = false
+        for key in [Self.storageKey, "platformFavorites", "platformOrder", "recentPlatforms", "catalogueRegion"] {
+            defaults.removeObject(forKey: key)
+        }
+        rebuild()
+    }
+
     func search(_ query: String, in candidates: [StreamingPlatform]? = nil) -> [StreamingPlatform] {
         let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
         return (candidates ?? platforms).filter { platform in
