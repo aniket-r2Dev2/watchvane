@@ -155,3 +155,14 @@ test("custom platform backup is optional and additive",()=>{
   malformed.webExtension.customPlatforms=[{...row,url:"https://example.com/?token=secret"}];
   assert.throws(()=>parseLibraryBackup(JSON.stringify(malformed)),/HTTPS/);
 });
+
+test("native preference-only exchange envelope restores without importing library data",()=>{
+  const native='{"schemaVersion":1,"items":[],"events":[],"webExtension":{"schemaVersion":1,"favoritePlatformIDs":[],"discoveryPreferences":{"genres":["Comedy","Drama"],"languages":["Español"]}}}';
+  const backup=parseLibraryBackup(native);
+  const plan=previewLibraryImport(backup,[],[]);
+  assert.deepEqual(plan.newPreferences,{genres:["Comedy","Drama"],languages:["Español"]});
+  assert.deepEqual(plan.newItems,[]);
+  assert.deepEqual(plan.newEvents,[]);
+  assert.deepEqual(plan.newFavorites,[]);
+  assert.equal(previewLibraryImport(backup,[],[],new Set(),{genres:[],languages:[]}).newPreferences,null);
+});
