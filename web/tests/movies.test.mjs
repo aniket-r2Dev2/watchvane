@@ -40,12 +40,12 @@ test("background maxlag retries honor server delay and retain maxlag across both
     fetcher: async url => {
       calls++; actions.push(url.searchParams.get("action"));
       assert.equal(url.searchParams.get("maxlag"), "5");
-      if (calls === 1) return new Response('{"error":{"code":"maxlag","lag":7}}', { headers: { "Retry-After": "20" } });
+      if (calls === 1) return new Response('{"error":{"code":"maxlag","lag":7}}', { headers: { "Retry-After": "45" } });
       if (calls === 3) return new Response('{"error":{"code":"readonly"}}', { headers: { "Retry-After": "5" } });
       return new Response(JSON.stringify(calls === 2 ? search : entities));
     } });
   assert.equal((await lookup("film")).films.length, 1);
-  assert.deepEqual(waits, [20, 30]);
+  assert.deepEqual(waits, [45, 60]);
   assert.deepEqual(actions, ["wbsearchentities", "wbsearchentities", "wbgetentities", "wbgetentities"]);
 });
 test("background busy retry budget is bounded and excessive server waits are not retried", async () => {
@@ -54,11 +54,11 @@ test("background busy retry budget is bounded and excessive server waits are not
   const lookup = createMovieSearch({ background: true, sleep: async seconds => { waits.push(seconds); },
     fetcher: async () => { calls++; return new Response('{"error":{"code":"maxlag"}}'); } });
   await assert.rejects(lookup("film"), /maxlag/);
-  assert.deepEqual(waits, [10, 30, 60]);
-  assert.equal(calls, 4);
+  assert.deepEqual(waits, [30, 60, 120, 180]);
+  assert.equal(calls, 5);
   let excessiveCalls = 0;
   const excessive = createMovieSearch({ background: true, sleep: async () => assert.fail("must not retry"),
-    fetcher: async () => { excessiveCalls++; return new Response('{"error":{"code":"maxlag"}}', { headers: { "Retry-After": "121" } }); } });
+    fetcher: async () => { excessiveCalls++; return new Response('{"error":{"code":"maxlag"}}', { headers: { "Retry-After": "421" } }); } });
   await assert.rejects(excessive("film"), /maxlag/);
   assert.equal(excessiveCalls, 1);
 });
@@ -86,9 +86,26 @@ test("HTTP-date retry header and shared sleep budget are respected", async () =>
   const lookup = createMovieSearch({ background: true, now, sleep: async seconds => { waits.push(seconds); },
     fetcher: async () => {
       calls++;
-      return new Response('{"error":{"code":"maxlag"}}', { headers: { "Retry-After": new Date(now() + 70000).toUTCString() } });
+      return new Response('{"error":{"code":"maxlag"}}', { headers: { "Retry-After": new Date(now() + 150000).toUTCString() } });
     } });
   await assert.rejects(lookup("film"), /maxlag/);
-  assert.equal(calls, 2);
-  assert.deepEqual(waits, [70]);
+  assert.equal(calls, 3);
+  assert.deepEqual(waits, [150, 150]);
+});
+
+test("background recovers after sustained lag without weakening classification or maxlag", async () => {
+  const waits = [], actions = [];
+  let calls = 0;
+  const lookup = createMovieSearch({ background: true, sleep: async seconds => { waits.push(seconds); },
+    fetcher: async url => {
+      calls++;
+      assert.equal(url.searchParams.get("maxlag"), "5");
+      actions.push(url.searchParams.get("action"));
+      if (calls <= 3 || calls === 5) return new Response('{"error":{"code":"maxlag"}}');
+      return new Response(JSON.stringify(calls === 4 ? search : entities));
+    } });
+  const result = await lookup("film");
+  assert.deepEqual(waits, [30, 60, 120, 180]);
+  assert.deepEqual(actions, ["wbsearchentities", "wbsearchentities", "wbsearchentities", "wbsearchentities", "wbgetentities", "wbgetentities"]);
+  assert.deepEqual(result.films.map(row => row.id), ["Q1"]);
 });

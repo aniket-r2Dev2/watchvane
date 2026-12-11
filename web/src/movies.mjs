@@ -80,9 +80,12 @@ export function createMovieSearch({ fetcher = globalThis.fetch, now = Date.now, 
     active = true; next = now() + 2000;
     const controller = new AbortController(), cancel = () => controller.abort();
     signal?.addEventListener("abort", cancel, { once: true });
-    const timeout = setTimeout(cancel, background ? 250000 : 25000);
+    // Automated checks may wait through a sustained replication lag, but still
+    // have a hard deadline. Interactive requests retain their 25-second limit.
+    const timeout = setTimeout(cancel, background ? 600000 : 25000);
     let retries = 0, waited = 0;
-    const delays = [10, 30, 60];
+    const delays = [30, 60, 120, 180];
+    const sleepBudget = 420;
     async function requestOnce(params) {
       const url = new URL("/w/api.php", origin);
       url.search = new URLSearchParams({ ...params, format: "json", origin: "*", ...(background ? { maxlag: "5" } : {}) });
@@ -112,7 +115,7 @@ export function createMovieSearch({ fetcher = globalThis.fetch, now = Date.now, 
           if (!(error instanceof BusyError)) throw error;
           const wait = Math.max(error.delay, delays[retries] ?? 0);
           if (controller.signal.aborted || !background || !["maxlag", "readonly"].includes(error.code) ||
-              retries >= delays.length || wait > 120 - waited) {
+              retries >= delays.length || wait > sleepBudget - waited) {
             next = Math.max(next, now() + Math.max(60, error.delay) * 1000);
             throw error;
           }
