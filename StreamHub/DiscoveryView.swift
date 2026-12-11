@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import AppKit
 
 struct DiscoveryView: View {
     let libraryContainer: ModelContainer?
@@ -240,6 +241,8 @@ private struct DiscoveryPreferenceEditor: View {
     let availableGenres: [String]
     let availableLanguages: [String]
     let onSave: (DiscoveryPreferences) -> Void
+    @State private var exchangeMessage: String?
+    @State private var exchangeError = false
 
     private var genreOptions: [String] {
         Array(Set(["Drama", "Comedy", "Action", "Crime", "Science-Fiction", "Thriller", "Romance", "Fantasy", "Documentary"] + availableGenres).union(preferences.genres)).sorted()
@@ -279,14 +282,58 @@ private struct DiscoveryPreferenceEditor: View {
                 }
             }
             HStack {
-                Button("Reset") { preferences = DiscoveryPreferences() }
+                Button("Copy preferences as JSON") {
+                    do {
+                        let text = try DiscoveryPreferenceExchange.encode(preferences)
+                        NSPasteboard.general.clearContents()
+                        guard NSPasteboard.general.setString(text, forType: .string) else {
+                            exchangeError = true
+                            exchangeMessage = "Could not copy preferences."
+                            return
+                        }
+                        exchangeError = false
+                        exchangeMessage = "Preferences copied. Keep the JSON somewhere private."
+                    } catch {
+                        exchangeError = true
+                        exchangeMessage = error.localizedDescription
+                    }
+                }
+                Button("Paste preferences from JSON") {
+                    do {
+                        guard let text = NSPasteboard.general.string(forType: .string) else {
+                            throw DiscoveryPreferenceExchange.ExchangeError.invalid
+                        }
+                        let imported = try DiscoveryPreferenceExchange.decode(text)
+                        preferences = imported
+                        exchangeError = false
+                        exchangeMessage = "Preferences loaded into this editor. Save to replace your current choices, or cancel."
+                    } catch {
+                        exchangeError = true
+                        exchangeMessage = error.localizedDescription
+                    }
+                }
+            }
+            if let exchangeMessage {
+                Text(exchangeMessage).font(.caption).foregroundStyle(exchangeError ? Color.red : Color.secondary)
+            }
+            HStack {
+                Button("Reset") { preferences = DiscoveryPreferences(); exchangeMessage = nil }
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save preferences") { onSave(preferences); dismiss() }
+                Button("Save preferences") {
+                    do {
+                        let clean = try DiscoveryPreferenceExchange.validated(preferences)
+                        onSave(clean)
+                        dismiss()
+                    } catch {
+                        exchangeError = true
+                        exchangeMessage = error.localizedDescription
+                    }
+                }
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("preference-save")
             }
         }
-        .padding(22).frame(width: 550, height: 400)
+        .padding(22).frame(width: 550, height: 470)
     }
 }
