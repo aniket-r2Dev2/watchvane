@@ -81,7 +81,7 @@ enum CustomPlatformExchange {
         // Restrict exchange to unambiguous ASCII paths; native-only legacy
         // shortcuts with unusual encoded paths still have their original export.
         let path = parts.percentEncodedPath
-        guard path.range(of: "^/[A-Za-z0-9._~!final class PlatformManager: ObservableObject {'()*+,;=:@/-]*$", options: .regularExpression) != nil,
+        guard path.range(of: "^/[A-Za-z0-9._~!$&'()*+,;=:@/-]*$", options: .regularExpression) != nil,
               !path.split(separator: "/", omittingEmptySubsequences: false).contains(where: { $0 == "." || $0 == ".." })
         else { return nil }
         return parts.string
@@ -276,11 +276,31 @@ final class PlatformManager: ObservableObject {
         guard incoming.count <= 100,
               incoming.allSatisfy({ $0.isCustom && !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
                     $0.name.count <= 80 && PlatformURL.validated($0.url) != nil }) else { throw ImportError.invalid }
-        var existingURLs = Set(platforms.map(\.url))
-        for item in incoming where existingURLs.insert(item.url).inserted {
-            custom.append(StreamingPlatform(name: item.name, url: item.url, icon: "globe", isCustom: true))
+        // Legacy exports may contain portable shortcuts. Preserve the category
+        // (and therefore browser-only behavior), but never trust imported IDs.
+        let normalized = try incoming.map { item -> StreamingPlatform in
+            guard let category = item.exchangeCategory else { return item }
+            let row = try CustomPlatformExchange.validated([
+                .init(id: item.id, name: item.name, url: item.url, category: category)
+            ])[0]
+            return StreamingPlatform(id: row.id, name: row.name, url: row.url,
+                                     icon: "globe", isCustom: true, exchangeCategory: row.category)
         }
-        saveCustom()
+        var existingURLs = Set(platforms.map(\.url))
+        var canonicalURLs = Set(platforms.compactMap { CustomPlatformExchange.canonicalURL($0.url) })
+        var next = custom
+        for item in normalized {
+            let canonical = CustomPlatformExchange.canonicalURL(item.url)
+            guard !existingURLs.contains(item.url),
+                  canonical.map({ !canonicalURLs.contains($0) }) ?? true else { continue }
+            existingURLs.insert(item.url)
+            if let canonical { canonicalURLs.insert(canonical) }
+            next.append(StreamingPlatform(name: item.name, url: item.url, icon: "globe",
+                                          isCustom: true, exchangeCategory: item.exchangeCategory))
+        }
+        let encoded = try JSONEncoder().encode(next)
+        defaults.set(encoded, forKey: Self.storageKey)
+        custom = next
         rebuild()
     }
 

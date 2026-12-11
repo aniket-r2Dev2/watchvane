@@ -158,6 +158,36 @@ struct CustomPlatformExchangeTests {
         #expect(restored.exportCustom() != nil)
     }
 
+    @Test func legacyRoundTripPreservesBrowserOnlyCategoryAndRejectsInvalidRows() throws {
+        let suite = "CustomPlatformLegacyRoundTrip." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let manager = PlatformManager(defaults: defaults)
+        let incoming = StreamingPlatform(name: "Portable", url: "https://stream.example.com/a$&b",
+                                         icon: "globe", isCustom: true, exchangeCategory: "Sports")
+        let portable = try CustomPlatformExchange.encode([incoming])
+        #expect(try manager.importPortableCustom(portable) == 1)
+        let legacy = try #require(manager.exportCustom())
+        let secondSuite = suite + ".restore"
+        let restoredDefaults = try #require(UserDefaults(suiteName: secondSuite))
+        defer { restoredDefaults.removePersistentDomain(forName: secondSuite) }
+        let restored = PlatformManager(defaults: restoredDefaults)
+        try restored.importCustom(legacy)
+        try restored.importCustom(legacy)
+        let row = try #require(restored.platforms.first { $0.isCustom })
+        #expect(row.exchangeCategory == "Sports")
+        #expect(row.id != incoming.id)
+        #expect(row.url == incoming.url)
+        #expect(restored.platforms.filter(\.isCustom).count == 1)
+        let invalid = StreamingPlatform(name: "Invalid", url: "https://other.example.com", icon: "globe",
+                                        isCustom: true, exchangeCategory: "Unsupported")
+        let valid = StreamingPlatform(name: "Other", url: "https://valid.example.com", icon: "globe", isCustom: true)
+        let malformed = String(decoding: try JSONEncoder().encode([valid, invalid]), as: UTF8.self)
+        #expect(throws: CustomPlatformExchange.Invalid.self) { try restored.importCustom(malformed) }
+        #expect(restored.platforms.filter(\.isCustom) == [row])
+        #expect(CustomPlatformExchange.canonicalURL("https://stream.example.com/a%20b") == nil)
+    }
+
     @Test func strictPortableURLsAndAtomicInvalidImport() throws {
         let suite = "CustomPlatformExchangeInvalid." + UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))
