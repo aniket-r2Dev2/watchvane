@@ -33,7 +33,7 @@ Listed network/web-channel information and schedules are not verified streaming 
 
 ### Local recommendations
 
-Choose explicit genre and language preferences in Discover, then enable Recommended for me. Current search/schedule results are ranked by matching genres (3 points each) and language (2 points); ties retain source order. Saved titles are excluded, reasons are displayed, and no matches are invented when preferences are empty. Preferences stay in local app settings and can be reset. This is not global trending or a comprehensive recommendation catalogue.
+Choose explicit genre and language preferences in Discover, then enable Recommended for me. Current search/schedule results are ranked by matching genres (3 points each) and language (2 points); ties retain source order. Saved titles are excluded, reasons are displayed, and no matches are invented when preferences are empty. Preferences stay in local app settings and can be reset. In the preference editor, Copy preferences as JSON exports only explicit choices in the web-compatible backup envelope; Paste preferences from JSON reads only the preference extension of a web backup into the unsaved editor. Save explicitly to replace the current choices, or cancel without changing stored preferences. The exchange does not transfer library history, favorites or custom platforms. Web restore is additive and preserves even an explicitly empty local preference record; use Settings to enter desired choices when a record already exists. Both sides limit names to 20 per category and 60 UTF-16 units per name. This is not global trending or a comprehensive recommendation catalogue.
 
 ### Keyless movie search
 
