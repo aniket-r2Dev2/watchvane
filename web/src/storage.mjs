@@ -1,8 +1,10 @@
 import { previewLibraryImport, validateLibraryFields } from "./library.mjs";
 import { validatePreferences } from "./preferences.mjs";
+import { validateCustomPlatform, validateCustomPlatforms } from "./custom-platforms.mjs";
 
 const DB_NAME = "watchvane-web";
-const DB_VERSION = 3;
+const DB_VERSION = 4;
+const CUSTOM = "customPlatforms";
 const PREFERENCES = "preferences";
 const DISCOVERY_KEY = "discovery";
 const FAVORITES = "favorites";
@@ -21,6 +23,7 @@ export function openWatchvaneDB(indexedDB = globalThis.indexedDB) {
       if (!db.objectStoreNames.contains(ITEMS)) db.createObjectStore(ITEMS, { keyPath: "id" });
       if (!db.objectStoreNames.contains(EVENTS)) db.createObjectStore(EVENTS, { keyPath: "id" });
       if (!db.objectStoreNames.contains(PREFERENCES)) db.createObjectStore(PREFERENCES);
+      if (!db.objectStoreNames.contains(CUSTOM)) db.createObjectStore(CUSTOM, { keyPath: "id" });
     };
     request.onerror = () => reject(request.error ?? new Error("Could not open local storage"));
     request.onblocked = () => { abandoned = true; reject(new Error("Close other Watchvane tabs and reload to update local storage.")); };
@@ -89,21 +92,51 @@ export function savePreferences(db, preferences) {
     return clean;
   });
 }
+export function saveCustomPlatform(db, fields, id = null) {
+  const clean = validateCustomPlatform({ ...fields, id: id ?? newID() });
+  return transaction(db, [CUSTOM], "readwrite", (tx, setResult, fail) => {
+    const store = tx.objectStore(CUSTOM), request = store.getAll();
+    request.onsuccess = () => {
+      try {
+        const rows = validateCustomPlatforms(request.result);
+        if (id !== null && !rows.some(row => row.id === clean.id)) throw new Error("This custom platform no longer exists.");
+        const next = validateCustomPlatforms([...rows.filter(row => row.id !== clean.id), clean]);
+        if (id === null) store.add(clean); else store.put(clean);
+        setResult(next);
+      } catch (error) { fail(error); }
+    };
+  });
+}
+export function deleteCustomPlatform(db, id) {
+  return transaction(db, [CUSTOM], "readwrite", (tx, setResult, fail) => {
+    const store = tx.objectStore(CUSTOM), request = store.getAll();
+    request.onsuccess = () => {
+      try {
+        const rows = validateCustomPlatforms(request.result);
+        if (!rows.some(row => row.id === id)) throw new Error("This custom platform no longer exists.");
+        store.delete(id);
+        setResult(rows.filter(row => row.id !== id));
+      } catch (error) { fail(error); }
+    };
+  });
+}
 // One read transaction provides a consistent snapshot, including cross-tab writes.
 export function readPersonalData(db) {
-  return transaction(db, [FAVORITES, ITEMS, EVENTS, PREFERENCES], "readonly", (tx, setResult, fail) => {
+  return transaction(db, [FAVORITES, ITEMS, EVENTS, PREFERENCES, CUSTOM], "readonly", (tx, setResult, fail) => {
     const favorites = tx.objectStore(FAVORITES).getAllKeys();
     const items = tx.objectStore(ITEMS).getAll();
     const events = tx.objectStore(EVENTS).getAll();
     const prefs = tx.objectStore(PREFERENCES).get(DISCOVERY_KEY);
-    let remaining = 4;
+    const custom = tx.objectStore(CUSTOM).getAll();
+    let remaining = 5;
     const done = () => {
       if (--remaining !== 0) return;
       try { setResult({ favorites: new Set(favorites.result.filter(key => typeof key === "string")),
-        items: items.result, events: events.result, preferences: prefs.result === undefined ? null : validatePreferences(prefs.result) }); }
+        items: items.result, events: events.result, preferences: prefs.result === undefined ? null : validatePreferences(prefs.result), customPlatforms: validateCustomPlatforms(custom.result) }); }
       catch (error) { fail(error); }
     };
     prefs.onsuccess = done;
+    custom.onsuccess = done;
     favorites.onsuccess = done;
     items.onsuccess = done;
     events.onsuccess = done;
@@ -113,8 +146,8 @@ export function readPersonalData(db) {
 // Clear only Watchvane's current personal-data stores in one transaction.
 // Other sites, exported files, the catalogue and native data are not affected.
 export function clearPersonalData(db) {
-  return transaction(db, [FAVORITES, ITEMS, EVENTS, PREFERENCES], "readwrite", (tx) => {
-    for (const name of [FAVORITES, ITEMS, EVENTS, PREFERENCES]) tx.objectStore(name).clear();
+  return transaction(db, [FAVORITES, ITEMS, EVENTS, PREFERENCES, CUSTOM], "readwrite", (tx) => {
+    for (const name of [FAVORITES, ITEMS, EVENTS, PREFERENCES, CUSTOM]) tx.objectStore(name).clear();
   });
 }
 export function addLibraryItem(db, fields, now = Date.now()) {
@@ -216,7 +249,7 @@ export function importLibraryBackup(db, backup) {
     let failure;
     let result;
     try {
-      tx = db.transaction([ITEMS, EVENTS, FAVORITES, PREFERENCES], "readwrite");
+      tx = db.transaction([ITEMS, EVENTS, FAVORITES, PREFERENCES, CUSTOM], "readwrite");
       tx.oncomplete = () => resolve(result);
       tx.onabort = () => reject(failure ?? tx.error ?? new Error("The backup could not be restored."));
       tx.onerror = () => { failure ??= tx.error ?? new Error("The backup could not be restored."); };
@@ -224,12 +257,13 @@ export function importLibraryBackup(db, backup) {
       const eventRequest = tx.objectStore(EVENTS).getAll();
       const favoriteRequest = tx.objectStore(FAVORITES).getAllKeys();
       const preferenceRequest = tx.objectStore(PREFERENCES).get(DISCOVERY_KEY);
-      let remaining = 4;
+      const customRequest = tx.objectStore(CUSTOM).getAll();
+      let remaining = 5;
       const apply = () => {
         if (--remaining !== 0) return;
         try {
           const existingFavorites = new Set(favoriteRequest.result.filter((key) => typeof key === "string"));
-          const plan = previewLibraryImport(backup, itemRequest.result, eventRequest.result, existingFavorites, preferenceRequest.result ?? null);
+          const plan = previewLibraryImport(backup, itemRequest.result, eventRequest.result, existingFavorites, preferenceRequest.result ?? null, customRequest.result);
           const itemStore = tx.objectStore(ITEMS);
           const eventStore = tx.objectStore(EVENTS);
           const favoriteStore = tx.objectStore(FAVORITES);
@@ -237,7 +271,8 @@ export function importLibraryBackup(db, backup) {
           for (const event of plan.newEvents) eventStore.add(event);
           for (const id of plan.newFavorites) favoriteStore.put(true, id);
           if (plan.newPreferences !== null) tx.objectStore(PREFERENCES).put(plan.newPreferences, DISCOVERY_KEY);
-          result = { items: plan.newItems.length, events: plan.newEvents.length, favorites: plan.newFavorites.length, preferences: plan.newPreferences !== null };
+          for (const row of plan.newCustomPlatforms) tx.objectStore(CUSTOM).add(row);
+          result = { items: plan.newItems.length, events: plan.newEvents.length, favorites: plan.newFavorites.length, preferences: plan.newPreferences !== null, customPlatforms: plan.newCustomPlatforms.length };
         } catch (error) {
           failure = error;
           tx.abort();
@@ -247,6 +282,7 @@ export function importLibraryBackup(db, backup) {
       eventRequest.onsuccess = apply;
       favoriteRequest.onsuccess = apply;
       preferenceRequest.onsuccess = apply;
+      customRequest.onsuccess = apply;
     } catch (error) { reject(error); }
   });
 }

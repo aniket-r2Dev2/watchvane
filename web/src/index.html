@@ -24,6 +24,7 @@
         <a href="#schedule" data-route="schedule">Schedules</a>
         <a href="#library" data-route="library">My library</a>
         <a href="#favorites" data-route="favorites">Favorites</a>
+        <a href="#custom" data-route="custom">My platforms</a>
         <a href="#settings" data-route="settings">Settings</a>
         <a href="#privacy" data-route="privacy">Privacy</a>
       </nav>
@@ -145,6 +146,28 @@
       <p class="fine-print">Your library stays in this browser. Export a backup before clearing browser data or moving devices. Opening a saved link does not verify playback.</p>
     </section>
 
+    <section id="custom" aria-labelledby="custom-title" hidden>
+      <div class="intro"><p class="eyebrow">YOUR PLATFORMS</p><h1 id="custom-title">Your own collection.</h1>
+      <p>Add your own streaming website shortcuts. They stay on this device, separate from the bundled official directory.</p></div>
+      <div class="settings-stack">
+        <article class="settings-card">
+          <h2>Add or edit a platform</h2>
+          <p class="fine-print">Use a public HTTPS website address without sign-in details, ports, query strings or fragments. Custom sites are not verified by Watchvane and are never loaded until you open their links.</p>
+          <form id="custom-form" class="preference-form">
+            <label>Platform name<input id="custom-name" type="text" maxlength="80" required disabled></label>
+            <label>Website URL<input id="custom-url" type="url" maxlength="2048" placeholder="https://stream.example.com" required disabled></label>
+            <label><span id="custom-category-label">Platform category</span><select id="custom-category" aria-labelledby="custom-category-label" disabled></select></label>
+            <div class="library-actions"><button id="custom-save" type="submit" disabled>Add custom platform</button><button id="custom-cancel" type="button" hidden>Cancel edit</button></div>
+          </form>
+          <p id="custom-status" class="notice status-notice" role="status" hidden></p>
+          <p id="custom-error" class="notice" role="alert" hidden></p>
+        </article>
+      </div>
+      <p id="custom-count" role="status"></p>
+      <p id="custom-empty" class="fine-print">No custom platforms yet.</p>
+      <div id="custom-results" class="platform-grid"></div>
+    </section>
+
     <section id="settings" aria-labelledby="settings-title" hidden>
       <p class="eyebrow">YOUR DEVICE</p>
       <h1 id="settings-title">Settings.</h1>
@@ -168,12 +191,12 @@
         </article>
         <article class="settings-card">
           <h2>Backup and restore</h2>
-          <p>Export your favorites, titles, activity and discovery preferences as a private JSON file. Restore existing backups from My library.</p>
+          <p>Export your favorites, titles, activity, discovery preferences and custom platforms as a private JSON file. Restore existing backups from My library.</p>
           <div class="library-actions"><button id="settings-export" type="button" disabled>Export personal data</button><a class="open-link" href="#library">Manage library and restore</a></div>
         </article>
         <article class="settings-card">
           <h2>Clear personal data</h2>
-          <p>Permanently delete all favorites, saved titles, activity and discovery preferences from this browser. Export first, and close other Watchvane tabs before resetting. The provider directory and native app are not affected.</p>
+          <p>Permanently delete all favorites, saved titles, activity, discovery preferences and custom platforms from this browser. Export first, and close other Watchvane tabs before resetting. The provider directory and native app are not affected.</p>
           <button id="reset-data" class="danger-button" type="button" disabled>Clear all personal data</button>
         </article>
       </div>
@@ -182,9 +205,9 @@
     <section id="privacy" aria-labelledby="privacy-title" hidden>
       <p class="eyebrow">LOCAL FIRST</p>
       <h1 id="privacy-title">Your data, your device.</h1>
-      <p>Watchvane does not require an account, collect analytics or upload your favorites, library or activity. These and explicit saved discovery preferences are stored in IndexedDB in this browser and may be removed by your browser or when you clear site data.</p>
+      <p>Watchvane does not require an account, collect analytics or upload your favorites, library or activity. These, explicit saved discovery preferences and custom platform shortcuts are stored in IndexedDB in this browser and may be removed by your browser or when you clear site data.</p>
       <p>Use Export JSON to keep a private backup, and Import backup to restore it on another device. Settings also lets you export or clear all current web personal data. Backups contain your saved titles, links and activity. Keep exported files somewhere private.</p>
-      <p>Opening a streaming website leaves Watchvane. The provider may collect data under its own privacy policy. The hosting provider processes ordinary website requests. Submitted TV and movie searches go directly to TVmaze or Wikidata; the selected service receives your search query and IP address. Schedule requests send the selected date and country to TVmaze. Search and schedule results are cached only in memory. Optional TV recommendations rank current results on your device using preferences you select for that search or explicitly saved in Settings, and existing saved-title exclusions. No preferences, saved library or favorites are transmitted.</p>
+      <p>Opening a streaming website leaves Watchvane. The provider may collect data under its own privacy policy. The hosting provider processes ordinary website requests. Submitted TV and movie searches go directly to TVmaze or Wikidata; the selected service receives your search query and IP address. Schedule requests send the selected date and country to TVmaze. Search and schedule results are cached only in memory. Optional TV recommendations rank current results on your device using preferences you select for that search or explicitly saved in Settings, and existing saved-title exclusions. No preferences, saved library, favorites or custom platform records are transmitted. Custom website links open only on request; their providers are not verified.</p>
       <p>Watchvane does not provide streaming content, bypass DRM or verify subscription eligibility. Cross-device sync is not included.</p>
       <a href="#home">Return to platforms</a>
     </section>
@@ -196,7 +219,7 @@
     <form id="reset-form" class="dialog-content">
       <p class="eyebrow">PRIVACY CONTROL</p>
       <h2 id="reset-title">Clear all personal data?</h2>
-      <p id="reset-warning">This permanently deletes your local favorites, library, activity and discovery preferences. Your exported backups are not deleted. Type DELETE to confirm.</p>
+      <p id="reset-warning">This permanently deletes your local favorites, library, activity, discovery preferences and custom platforms. Your exported backups are not deleted. Type DELETE to confirm.</p>
       <label>Confirmation<input id="reset-confirmation" autocomplete="off" spellcheck="false" required maxlength="6"></label>
       <p id="reset-error" class="notice" role="alert" hidden></p>
       <div class="dialog-actions">

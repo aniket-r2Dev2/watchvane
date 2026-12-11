@@ -1,4 +1,4 @@
-import { displayText, filterPlatforms, validateCatalogue } from "./catalogue.mjs";
+import { CATEGORIES, displayText, filterPlatforms, validateCatalogue } from "./catalogue.mjs";
 import { createShowSearch, filterShows } from "./discovery.mjs";
 import { createMovieSearch } from "./movies.mjs";
 import { rankShows } from "./recommendations.mjs";
@@ -8,7 +8,7 @@ import { createLibraryBackup, parseLibraryBackup, previewLibraryImport } from ".
 import {
   addDiscoveredMovie, addDiscoveredShow, addLibraryItem, clearLibraryHistory, clearPersonalData, deleteLibraryItem, importLibraryBackup,
   openWatchvaneDB, readFavorites, readLibrary, readPersonalData, recordLinkRequest, setFavorite,
-  toggleWatched, updateLibraryItem, savePreferences
+  toggleWatched, updateLibraryItem, savePreferences, saveCustomPlatform, deleteCustomPlatform
 } from "./storage.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -19,7 +19,7 @@ const els = Object.fromEntries([
   "library-toolbar", "library-empty", "stat-watchlist", "stat-watched", "stat-bookmarks", "stat-activity",
   "entry-dialog", "entry-form", "entry-title", "entry-kind", "entry-link", "entry-error",
   "entry-dialog-title", "backup-file", "import-dialog", "import-summary", "import-error", "confirm-import",
-  "settings-status", "settings-error", "storage-details", "reset-dialog", "reset-confirmation", "reset-error", "confirm-reset"
+  "custom-status", "custom-error", "settings-status", "settings-error", "storage-details", "reset-dialog", "reset-confirmation", "reset-error", "confirm-reset"
 ].map((id) => [id, $(id)]));
 
 let platforms = [];
@@ -37,6 +37,7 @@ const searchShows = createShowSearch();
 let showResults = [], showController = null, showSaving = false;
 let personalized = false;
 let savedPreferences = null, preferencesSaving = false;
+let customPlatforms = [], customEditing = null, customSaving = false;
 const searchMovies = createMovieSearch();
 let movieResults = [], movieController = null, movieSaving = false;
 const loadSchedule = createScheduleSearch();
@@ -290,7 +291,7 @@ async function exportBackup(statusRoute = "library") {
   if (!db) return;
   try {
     const data = await readPersonalData(db);
-    const text = createLibraryBackup(data.items, data.events, data.favorites, data.preferences);
+    const text = createLibraryBackup(data.items, data.events, data.favorites, data.preferences, data.customPlatforms);
     const blob = new Blob([text], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -314,12 +315,12 @@ async function previewBackup(file) {
     if (file.size > 8 * 1024 * 1024) throw new Error("This backup exceeds the supported 8 MiB size.");
     const backup = parseLibraryBackup(await file.text());
     const current = await readPersonalData(db);
-    const preview = previewLibraryImport(backup, current.items, current.events, current.favorites, current.preferences);
+    const preview = previewLibraryImport(backup, current.items, current.events, current.favorites, current.preferences, current.customPlatforms);
     pendingBackup = backup;
     els["import-summary"].textContent =
       preview.newItems.length + " new entries, " + preview.newEvents.length + " activity entries and " +
-      preview.newFavorites.length + " provider favorites will be added." + (preview.newPreferences !== null ? " Saved discovery preferences will be restored." : "") + " Existing data will not be overwritten.";
-    els["confirm-import"].disabled = !preview.newItems.length && !preview.newFavorites.length && preview.newPreferences === null;
+      preview.newFavorites.length + " provider favorites will be added." + (preview.newPreferences !== null ? " Saved discovery preferences will be restored." : "") + (preview.newCustomPlatforms.length ? " " + preview.newCustomPlatforms.length + " custom platforms will be restored." : "") + " Existing data will not be overwritten.";
+    els["confirm-import"].disabled = !preview.newItems.length && !preview.newFavorites.length && preview.newPreferences === null && !preview.newCustomPlatforms.length;
     els["import-dialog"].showModal();
   } catch (error) {
     notice("library-error", error.message);
@@ -333,10 +334,12 @@ async function applyBackup() {
     const current = await readPersonalData(db);
     favorites = current.favorites;
     savedPreferences = current.preferences;
+    customPlatforms = current.customPlatforms;
+    renderCustomPlatforms();
     syncPreferenceFields();
     await refreshLibrary();
     notice("library-status", "Restored " + result.items + " entries, " + result.events +
-      " activity entries and " + result.favorites + " provider favorites." + (result.preferences ? " Discovery preferences restored." : ""));
+      " activity entries and " + result.favorites + " provider favorites." + (result.preferences ? " Discovery preferences restored." : "") + (result.customPlatforms ? " Restored " + result.customPlatforms + " custom platforms." : ""));
     notice("library-error", "");
     pendingBackup = null;
     els["import-dialog"].close();
@@ -355,6 +358,63 @@ async function clearHistory() {
   } catch (error) { notice("library-error", error.message); }
 }
 
+function resetCustomForm() {
+  customEditing = null;
+  $("custom-form").reset();
+  $("custom-save").textContent = "Add custom platform";
+  $("custom-cancel").hidden = true;
+}
+function renderCustomPlatforms() {
+  for (const id of ["custom-name","custom-url","custom-category","custom-save","custom-cancel"]) $(id).disabled = !db || saving || customSaving;
+  const fragment = document.createDocumentFragment();
+  for (const row of [...customPlatforms].sort((a,b)=>a.name.localeCompare(b.name) || a.id.localeCompare(b.id))) {
+    const card = document.createElement("article");
+    card.className = "settings-card custom-card";
+    const link = textNode("a", "Open website", "open-link");
+    link.href = row.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+    link.setAttribute("aria-label", displayText("Open custom website " + row.name));
+    const edit = makeButton("Edit", "quiet-button", () => {
+      customEditing = row.id;
+      $("custom-name").value = row.name; $("custom-url").value = row.url; $("custom-category").value = row.category;
+      $("custom-save").textContent = "Save custom platform"; $("custom-cancel").hidden = false;
+      notice("custom-error", ""); $("custom-name").focus();
+    });
+    const remove = makeButton("Delete", "quiet-button", async () => {
+      if (!db || saving || customSaving || !window.confirm("Delete this custom platform?")) return;
+      customSaving = true; renderCustomPlatforms(); renderSettings();
+      try {
+        customPlatforms = await deleteCustomPlatform(db, row.id);
+        if (customEditing === row.id) resetCustomForm();
+        notice("custom-status", "Custom platform deleted."); notice("custom-error", "");
+      } catch (error) { notice("custom-error", error.message); }
+      finally { customSaving = false; renderCustomPlatforms(); renderSettings(); }
+    });
+    edit.disabled = remove.disabled = !db || saving || customSaving;
+    edit.setAttribute("aria-label", displayText("Edit " + row.name));
+    remove.setAttribute("aria-label", displayText("Delete " + row.name));
+    const actions = document.createElement("div"); actions.className = "library-actions";
+    actions.append(link, edit, remove);
+    card.append(textNode("h3", row.name), textNode("p", row.category + " · User-added, unverified", "metadata"), textNode("p", new URL(row.url).hostname, "fine-print"), actions);
+    fragment.append(card);
+  }
+  $("custom-results").replaceChildren(fragment);
+  $("custom-empty").hidden = customPlatforms.length > 0;
+  $("custom-count").textContent = customPlatforms.length + " of 50 custom platforms";
+}
+async function submitCustomPlatform(event) {
+  event.preventDefault();
+  if (!db || saving || customSaving) return;
+  const fields = { name: $("custom-name").value, url: $("custom-url").value, category: $("custom-category").value };
+  const editing = customEditing;
+  customSaving = true; renderCustomPlatforms(); renderSettings();
+  try {
+    customPlatforms = await saveCustomPlatform(db, fields, editing);
+    resetCustomForm();
+    notice("custom-status", editing === null ? "Custom platform added." : "Custom platform updated.");
+    notice("custom-error", "");
+  } catch (error) { notice("custom-error", error.message); }
+  finally { customSaving = false; renderCustomPlatforms(); renderSettings(); }
+}
 function syncPreferenceFields() {
   $("pref-genres").value = (savedPreferences?.genres ?? []).join(", ");
   $("pref-languages").value = (savedPreferences?.languages ?? []).join(", ");
@@ -376,7 +436,7 @@ async function submitPreferences(event) {
 function renderSettings() {
   for (const id of ["pref-genres", "pref-languages", "pref-save"]) $(id).disabled = !db || saving || preferencesSaving;
   $("settings-export").disabled = !db || saving;
-  $("reset-data").disabled = !db || saving || preferencesSaving;
+  $("reset-data").disabled = !db || saving || preferencesSaving || customSaving;
 }
 async function describeStorage() {
   if (!db) {
@@ -421,6 +481,9 @@ async function resetPersonalData(event) {
     libraryItems = [];
     libraryEvents = [];
     savedPreferences = null;
+    customPlatforms = [];
+    resetCustomForm();
+    renderCustomPlatforms();
     syncPreferenceFields();
     resetRecommendations();
     pendingBackup = null;
@@ -429,7 +492,7 @@ async function resetPersonalData(event) {
     for (const id of ["search", "category", "region", "library-search", "backup-file"]) els[id].value = "";
     for (const id of ["library-status", "library-error", "storage-status", "settings-error"]) notice(id, "");
     els["reset-dialog"].close();
-    notice("settings-status", "Your local favorites, library, activity and preferences have been deleted.");
+    notice("settings-status", "Your local favorites, library, activity, preferences and custom platforms have been deleted.");
     await describeStorage();
   } catch {
     notice("reset-error", committed
@@ -442,6 +505,7 @@ async function resetPersonalData(event) {
     renderDirectory();
     renderLibrary();
     renderSettings();
+    renderCustomPlatforms();
     if (committed) $("reset-data").focus();
   }
 }
@@ -656,13 +720,15 @@ async function submitSchedule(event) {
 function navigate() {
   const hash = location.hash.slice(1);
   const previousRoute = route;
-  route = ["library", "favorites", "privacy", "settings", "discovery", "movies", "schedule"].includes(hash) ? hash : "home";
+  route = ["library", "favorites", "privacy", "settings", "discovery", "movies", "schedule", "custom"].includes(hash) ? hash : "home";
   if (previousRoute === "discovery" && route !== "discovery") resetDiscovery();
   if (previousRoute === "movies" && route !== "movies") resetMovies();
   $("discovery").hidden = route !== "discovery";
   $("movies").hidden = route !== "movies";
   if (previousRoute === "schedule" && route !== "schedule") resetSchedule();
   $("schedule").hidden = route !== "schedule";
+  if (previousRoute === "custom" && route !== "custom") { resetCustomForm(); notice("custom-error", ""); notice("custom-status", ""); }
+  $("custom").hidden = route !== "custom";
   for (const link of document.querySelectorAll("[data-route]")) {
     if (link.dataset.route === (route === "movies" ? "discovery" : route)) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -680,16 +746,20 @@ function navigate() {
     els["page-description"].textContent = "Explore official streaming platforms and keep your favorites close.";
     els["results-title"].textContent = "Platforms";
   }
-  document.title = route === "schedule" ? "Watchvane | TV schedules" : route === "movies" ? "Watchvane | Discover movies" : route === "discovery" ? "Watchvane | Discover TV" : route === "settings" ? "Watchvane | Settings" : route === "privacy" ? "Watchvane | Privacy" :
+  document.title = route === "custom" ? "Watchvane | My platforms" : route === "schedule" ? "Watchvane | TV schedules" : route === "movies" ? "Watchvane | Discover movies" : route === "discovery" ? "Watchvane | Discover TV" : route === "settings" ? "Watchvane | Settings" : route === "privacy" ? "Watchvane | Privacy" :
     route === "library" ? "Watchvane | My library" :
       route === "favorites" ? "Watchvane | Favorites" : "Watchvane | Your entertainment";
   renderDirectory();
   renderLibrary();
   renderSettings();
+  renderCustomPlatforms();
   if (route === "settings" && loaded) void describeStorage();
 }
 
 async function init() {
+  for (const category of CATEGORIES) $("custom-category").append(option(category, category));
+  $("custom-form").addEventListener("submit", submitCustomPlatform);
+  $("custom-cancel").addEventListener("click", () => { resetCustomForm(); notice("custom-error", ""); });
   $("schedule-date").value = localDate();
   const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
   for (const country of COUNTRIES) $("schedule-country").append(option(country, countryNames.of(country)));
@@ -759,6 +829,7 @@ async function init() {
     libraryItems = storage.value.data.items;
     libraryEvents = storage.value.data.events;
     savedPreferences = storage.value.data.preferences;
+    customPlatforms = storage.value.data.customPlatforms;
     syncPreferenceFields();
   } else {
     notice("storage-status", "Local favorites and library are unavailable in this browser. You can still browse platforms.");
@@ -776,6 +847,7 @@ async function init() {
     els.count.textContent = "Catalogue unavailable";
   }
   loaded = true;
+  renderCustomPlatforms();
   renderSchedule();
   renderMovies();
   renderDiscovery();

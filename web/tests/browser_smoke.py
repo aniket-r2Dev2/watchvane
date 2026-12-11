@@ -104,9 +104,9 @@ try:
                 page.get_by_role("button", name="Favorite Netflix").click()
                 expect(page.get_by_role("button", name="Favorite Netflix")).to_have_attribute("aria-pressed", "true")
                 page.get_by_role("searchbox").first.fill("")
-                page.get_by_label("Category").select_option("Sports")
+                page.locator("#directory").get_by_label("Category").select_option("Sports")
                 expect(page.locator(".platform-card")).to_have_count(2)
-                page.get_by_label("Region").select_option("IN")
+                page.locator("#directory").get_by_label("Region").select_option("IN")
                 expect(page.locator(".platform-card")).to_have_count(2)
                 page.get_by_role("searchbox").first.fill("no such platform")
                 expect(page.locator(".platform-card")).to_have_count(0)
@@ -116,8 +116,8 @@ try:
                 expect(page.locator("#library")).to_be_hidden()
                 page.get_by_role("link", name="Home", exact=True).click()
                 page.get_by_role("searchbox").first.fill("")
-                page.get_by_label("Category").select_option("")
-                page.get_by_label("Region").select_option("")
+                page.locator("#directory").get_by_label("Category").select_option("")
+                page.locator("#directory").get_by_label("Region").select_option("")
 
                 # Create and exercise the local personal library.
                 page.get_by_role("link", name="My library", exact=True).click()
@@ -235,6 +235,31 @@ try:
                 expect(page.locator("#stat-watched")).to_have_text("1")
                 expect(page.locator(".library-card").filter(has_text="Example Movie")).to_be_visible()
 
+                # Custom links are separate, local, and never fetched during management.
+                page.get_by_role("link", name="My platforms", exact=True).click()
+                expect(page.get_by_role("heading", name="Your own collection.")).to_be_visible()
+                for width in (320, 375, 768, 1024, 1440):
+                    page.set_viewport_size({"width": width, "height": 900})
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (engine, scheme, width)
+                page.get_by_label("Platform name").fill("Custom Stream")
+                page.get_by_label("Website URL").fill("https://stream.example.com/?token=secret")
+                page.get_by_role("button", name="Add custom platform").click()
+                expect(page.locator("#custom-error")).to_contain_text("HTTPS")
+                page.get_by_label("Website URL").fill("https://stream.example.com")
+                page.get_by_role("button", name="Add custom platform").click()
+                expect(page.locator(".custom-card h3")).to_have_text("Custom Stream")
+                expect(page.locator(".custom-card a")).to_have_attribute("href", "https://stream.example.com/")
+                page.reload()
+                expect(page.locator(".custom-card h3")).to_have_text("Custom Stream")
+                page.get_by_role("button", name="Edit Custom Stream").click()
+                page.get_by_label("Platform name").fill("Edited Stream")
+                page.get_by_role("button", name="Save custom platform").click()
+                expect(page.locator(".custom-card h3")).to_have_text("Edited Stream")
+                page.get_by_label("Platform name").fill("Duplicate")
+                page.get_by_label("Website URL").fill("https://stream.example.com/")
+                page.get_by_role("button", name="Add custom platform").click()
+                expect(page.locator("#custom-error")).to_contain_text("Duplicate")
+                expect(page.locator(".custom-card")).to_have_count(1)
                 # Settings exports a fresh, consistent snapshot, not stale UI state.
                 page.get_by_role("link", name="Settings", exact=True).click()
                 expect(page.get_by_role("heading", name="Settings.")).to_be_visible()
@@ -256,6 +281,7 @@ try:
                 assert exported["events"] == []
                 assert len(exported["webExtension"]["favoritePlatformIDs"]) == 1
                 assert exported["webExtension"]["discoveryPreferences"] == {"genres": ["Drama", "Comedy"], "languages": ["English"]}
+                assert exported["webExtension"]["customPlatforms"][0]["name"] == "Edited Stream"
 
                 # Cancel is non-destructive. Incorrect confirmation cannot submit.
                 page.get_by_role("button", name="Clear all personal data").click()
@@ -275,7 +301,7 @@ try:
                 page.evaluate("""() => {
                   const original = IDBObjectStore.prototype.clear;
                   IDBObjectStore.prototype.clear = function () {
-                    if (this.name === 'preferences') throw new Error('Injected clear failure');
+                    if (this.name === 'customPlatforms') throw new Error('Injected clear failure');
                     return original.call(this);
                   };
                   window.restoreClearForTest = () => { IDBObjectStore.prototype.clear = original; };
@@ -297,6 +323,9 @@ try:
                 # Confirm deletion, reload, and verify that the bundled directory remains intact.
                 page.get_by_role("link", name="Settings", exact=True).click()
                 expect(page.get_by_label("Saved genres")).to_have_value("Drama, Comedy")
+                page.get_by_role("link", name="My platforms", exact=True).click()
+                expect(page.locator(".custom-card h3")).to_have_text("Edited Stream")
+                page.get_by_role("link", name="Settings", exact=True).click()
                 page.get_by_role("button", name="Clear all personal data").click()
                 page.get_by_label("Confirmation", exact=True).fill("DELETE")
                 page.get_by_role("button", name="Delete personal data").click()
@@ -304,6 +333,8 @@ try:
                 page.reload()
                 expect(page.get_by_label("Saved genres")).to_have_value("")
                 expect(page.get_by_label("Saved languages")).to_have_value("")
+                page.get_by_role("link", name="My platforms", exact=True).click()
+                expect(page.locator(".custom-card")).to_have_count(0)
                 page.get_by_role("link", name="My library", exact=True).click()
                 for stat in ("watchlist", "watched", "bookmarks", "activity"):
                     expect(page.locator("#stat-" + stat)).to_have_text("0")
@@ -445,6 +476,19 @@ try:
                 expect(page.locator(".show-card h3")).to_have_text("Example Comedy")
                 expect(page.locator(".recommend-reason")).to_contain_text("Genre: Comedy")
                 assert len(discovery_requests) == 3
+                page.get_by_role("link", name="My library", exact=True).click()
+                custom_only = {"schemaVersion": 1, "items": [], "events": [], "webExtension": {"schemaVersion": 1, "favoritePlatformIDs": [], "customPlatforms": exported["webExtension"]["customPlatforms"]}}
+                page.locator("#backup-file").set_input_files({"name": "custom.json", "mimeType": "application/json", "buffer": json.dumps(custom_only).encode()})
+                expect(page.locator("#import-summary")).to_contain_text("1 custom platforms will be restored")
+                page.locator("#confirm-import").click()
+                expect(page.locator("#library-status")).to_contain_text("Restored 1 custom platforms")
+                page.get_by_role("link", name="My platforms", exact=True).click()
+                expect(page.locator(".custom-card h3")).to_have_text("Edited Stream")
+                page.once("dialog", lambda dialog: dialog.accept())
+                page.get_by_role("button", name="Delete Edited Stream").click()
+                expect(page.locator(".custom-card")).to_have_count(0)
+                page.reload()
+                expect(page.locator(".custom-card")).to_have_count(0)
 
                 assert not errors, errors
                 assert not outside, outside
@@ -469,7 +513,7 @@ try:
                 context.close()
                 print(f"{engine} {scheme}: responsive directory, library, backup, privacy and persistence passed")
 
-            # Verify the version 1 favorites store survives the IndexedDB v3 upgrade.
+            # Verify the version 1 favorites store survives the IndexedDB v4 upgrade.
             legacy = browser.new_context()
             seed = legacy.new_page()
             seed.goto(origin + "/favicon.svg")
