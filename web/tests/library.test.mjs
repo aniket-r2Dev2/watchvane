@@ -144,6 +144,18 @@ test("optional preferences round-trip and restore only into absent local record"
   assert.throws(()=>parseLibraryBackup(JSON.stringify(malformed)),/Duplicate/);
 });
 
+test("custom platform backup is optional and additive",()=>{
+  const row={id:"99999999-9999-4999-8999-999999999999",name:"Custom",url:"https://stream.example.com/",category:"Live"};
+  const backup=parseLibraryBackup(createLibraryBackup([],[],new Set(),null,[row]));
+  assert.deepEqual(backup.customPlatforms,[row]);
+  assert.deepEqual(previewLibraryImport(backup,[],[]).newCustomPlatforms,[row]);
+  assert.deepEqual(previewLibraryImport(backup,[],[],new Set(),null,[{...row,name:"Local"}]).newCustomPlatforms,[]);
+  assert.deepEqual(parseLibraryBackup(createLibraryBackup([],[])).customPlatforms,[]);
+  const malformed=JSON.parse(createLibraryBackup([],[]));
+  malformed.webExtension.customPlatforms=[{...row,url:"https://example.com/?token=secret"}];
+  assert.throws(()=>parseLibraryBackup(JSON.stringify(malformed)),/HTTPS/);
+});
+
 test("native preference-only exchange envelope restores without importing library data",()=>{
   const native='{"schemaVersion":1,"items":[],"events":[],"webExtension":{"schemaVersion":1,"favoritePlatformIDs":[],"discoveryPreferences":{"genres":["Comedy","Drama"],"languages":["Español"]}}}';
   const backup=parseLibraryBackup(native);
